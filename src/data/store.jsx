@@ -28,6 +28,29 @@ const ts = (iso) => (iso ? new Date(iso).getTime() : Date.now())
 //   real module (ESP32 / phone) -> its readings from the last 24h, or "waiting for first reading"
 export const isSimulated = (n) => n.source_type === 'simulated' || Boolean(n.capabilities?.includes('simulated'))
 
+// Grain silo limits (same as the ingest-sensor Edge Function): warning >= 20 °C, critical >= 30 °C
+export const isGrainSilo = (d) => /silo|grain|sailo|grūd/i.test(`${d.category ?? ''} ${d.name ?? ''}`)
+const SILO_TEMP = { normalMax: 20, warnMax: 30 }
+
+// A real module counts as offline when it has not reported for 3 min (ESP32 heartbeat is 1 min)
+export const SENSOR_OFFLINE_MS = 3 * 60 * 1000
+export function sensorOffline(machine, now = Date.now()) {
+  const real = (machine?.sensorNodes ?? []).filter((n) => !isSimulated(n))
+  if (!real.length) return false
+  const last = Math.max(0, ...real.map((n) => (n.last_seen ? ts(n.last_seen) : 0)))
+  return last > 0 && now - last > SENSOR_OFFLINE_MS
+}
+
+/** Re-render every `ms` so "offline" / "x min ago" stay current without new data */
+export function useNow(ms = 30000) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(t)
+  }, [ms])
+  return now
+}
+
 function sensorsFor(device, status, readings, nodes) {
   if (!nodes?.length) return []
   if (nodes.some(isSimulated)) return simulatedSensors(device.id, status)
@@ -35,7 +58,8 @@ function sensorsFor(device, status, readings, nodes) {
   const build = (key, field) => {
     const history = readings.filter((r) => r[field] != null).map((r) => ({ t: ts(r.ts), v: +Number(r[field]).toFixed(2) }))
     if (!history.length) return null
-    return { key, ...SENSOR_META[key], history, value: history.at(-1).v, live: true }
+    const limits = key === 'temperature' && isGrainSilo(device) ? SILO_TEMP : {}
+    return { key, ...SENSOR_META[key], ...limits, history, value: history.at(-1).v, live: true }
   }
   return [build('vibration', 'vib_rms'), build('temperature', 'temp_c')].filter(Boolean)
 }
@@ -60,8 +84,13 @@ function toMachine(d, readings, nodes = []) {
     sensorMode: !nodes.length ? 'none' : simulated ? 'simulated' : sensors.length ? 'live' : 'waiting',
     lastSeen: lastTs ?? (nodes.map((n) => (n.last_seen ? ts(n.last_seen) : 0)).reduce((a, b) => Math.max(a, b), 0) || undefined),
     hasRealData: Boolean(readings?.length),
+    // raw rows, kept so a live reading (realtime) can rebuild this machine without a full reload
+    _device: d,
+    _readings: readings ?? [],
   }
 }
+
+const READINGS_PER_DEVICE = 1000 // PostgREST caps a response at 1000 rows
 
 function toAlert(i, machinesById) {
   const m = machinesById[i.device_id]
@@ -124,31 +153,45 @@ export function DataProvider({ children }) {
   }, [])
 
   // ---------- Load everything for the logged-in user ----------
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (opts) => {
     if (!user) return
-    setLoading(true)
+    const silent = opts?.silent === true
+    if (!silent) setLoading(true)
     setLoadError('')
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-    const [dRes, iRes, rRes, sRes, nRes] = await Promise.all([
+    const [dRes, iRes, rRes, nRes] = await Promise.all([
       supabase.from('devices').select('*').order('created_at'),
       supabase.from('issues').select('*').order('created_at', { ascending: false }),
       supabase.from('repairs').select('*').order('performed_at', { ascending: false }),
-      supabase
-        .from('sensor_readings')
-        .select('device_id, ts, temp_c, vib_rms')
-        .gte('ts', since)
-        .order('ts')
-        .limit(5000),
       supabase.from('sensor_nodes').select('id, device_id, name, source_type, capabilities, mount_location, last_seen, created_at').order('created_at'),
     ])
-    const err = dRes.error || iRes.error || rRes.error || sRes.error || nRes.error
+    let err = dRes.error || iRes.error || rRes.error || nRes.error
+    // Real sensor readings: one query per device that has a real module, newest first, so the latest
+    // readings are never cut off by the row cap; reversed to oldest -> newest for the charts.
+    const realDeviceIds = [...new Set(nRes.data?.filter((n) => !isSimulated(n)).map((n) => n.device_id) ?? [])]
+    const sResList = err
+      ? []
+      : await Promise.all(
+          realDeviceIds.map((id) =>
+            supabase
+              .from('sensor_readings')
+              .select('device_id, ts, temp_c, vib_rms')
+              .eq('device_id', id)
+              .gte('ts', since)
+              .order('ts', { ascending: false })
+              .limit(READINGS_PER_DEVICE),
+          ),
+        )
+    err = err || sResList.find((x) => x.error)?.error
     if (err) {
       setLoadError(err.message)
       setLoading(false)
       return
     }
     const readingsBy = {}
-    for (const r of sRes.data) (readingsBy[r.device_id] ??= []).push(r)
+    sResList.forEach((res, i) => {
+      if (res.data?.length) readingsBy[realDeviceIds[i]] = [...res.data].reverse()
+    })
     const nodesBy = {}
     for (const n of nRes.data) (nodesBy[n.device_id] ??= []).push(n)
     const ms = dRes.data.map((d) => toMachine(d, readingsBy[d.id], nodesBy[d.id]))
@@ -165,6 +208,49 @@ export function DataProvider({ children }) {
       setMachines([])
       setAlerts([])
       setRepairs([])
+    }
+  }, [user, reload])
+
+  // Live updates: new sensor readings (ESP32), server-opened alerts and device status changes.
+  // RLS limits realtime events to the logged-in user's own devices. Bursts are merged into one reload.
+  useEffect(() => {
+    if (!user) return
+    let timer = null
+    const soon = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => reload({ silent: true }), 1500)
+    }
+    // A new reading is appended to its machine right away (no reload), so the chart moves live
+    const onReading = ({ new: row }) => {
+      if (!row?.device_id) return
+      setMachines((ms) =>
+        ms.map((m) => {
+          if (m.id !== row.device_id) return m
+          if (!m._device) {
+            soon() // machine was built locally (e.g. just added): fetch it properly
+            return m
+          }
+          const cutoff = Date.now() - 24 * 3600 * 1000
+          const readings = [...m._readings, row]
+            .filter((x) => ts(x.ts) >= cutoff)
+            .sort((a, b) => ts(a.ts) - ts(b.ts))
+            .slice(-READINGS_PER_DEVICE)
+          const nodes = m.sensorNodes.map((n) =>
+            n.id === row.node_id && (!n.last_seen || ts(n.last_seen) < Date.now()) ? { ...n, last_seen: new Date().toISOString() } : n,
+          )
+          return { ...toMachine(m._device, readings, nodes), status: m.status }
+        }),
+      )
+    }
+    const ch = supabase
+      .channel(`live-${user.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sensor_readings' }, onReading)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'issues' }, soon)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'devices' }, soon)
+      .subscribe()
+    return () => {
+      clearTimeout(timer)
+      supabase.removeChannel(ch)
     }
   }, [user, reload])
 

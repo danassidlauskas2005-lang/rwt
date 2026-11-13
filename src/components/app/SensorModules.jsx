@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, Cpu, MapPin, Plus, Smartphone, Trash2, X } from 'lucide-react'
-import { isSimulated, useData } from '../../data/store'
+import { SENSOR_OFFLINE_MS, isSimulated, useData, useNow } from '../../data/store'
 import { Card, CardHeader } from '../ui/Card'
 import Button from '../ui/Button'
 import { timeAgo } from '../../lib/format'
@@ -133,6 +133,7 @@ export default function SensorModules({ machine }) {
   const { removeSensorModule } = useData()
   const [adding, setAdding] = useState(false)
   const nodes = machine.sensorNodes ?? []
+  const now = useNow(30000)
 
   return (
     <Card>
@@ -175,6 +176,9 @@ export default function SensorModules({ machine }) {
                         </span>
                       )}
                       {!isSimulated(n) && <span>Last reading {n.last_seen ? timeAgo(new Date(n.last_seen).getTime()) : 'never'}</span>}
+                      {!isSimulated(n) && n.last_seen && now - new Date(n.last_seen).getTime() > SENSOR_OFFLINE_MS && (
+                        <span className="font-medium text-offline-ink">Offline</span>
+                      )}
                     </p>
                   </div>
                 </div>

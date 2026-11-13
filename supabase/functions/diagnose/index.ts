@@ -7,7 +7,7 @@
 // 4. writes assistant ai_message + recommendations + parts; optionally starts scrape-parts
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
-  adminClient, claudeJSON, handle, HttpError, json, readBody, requireUser, runMaybeBackground,
+  adminClient, CLAUDE_FAST_MODEL, claudeJSON, handle, HttpError, json, readBody, requireUser, runMaybeBackground,
 } from "../_shared/util.ts";
 
 interface Diagnosis {
@@ -37,13 +37,15 @@ interface Diagnosis {
   }[];
   follow_up_questions: string[];
   needs_technician: boolean;
+  sources_used: number[];
+  sources?: { n: number; title: string; url: string | null }[];
 }
 
 const SEV = { type: "string", enum: ["low", "medium", "high", "critical"] };
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "diagnosis", "recommendations", "parts", "follow_up_questions", "needs_technician"],
+  required: ["reply", "diagnosis", "recommendations", "parts", "follow_up_questions", "needs_technician", "sources_used"],
   properties: {
     reply: { type: "string", description: "Markdown answer shown to the user, in the user's language" },
     diagnosis: {
@@ -105,13 +107,19 @@ const SCHEMA = {
     },
     follow_up_questions: { type: "array", items: { type: "string" } },
     needs_technician: { type: "boolean" },
+    sources_used: {
+      type: "array",
+      description: "Numbers of the [doc N] excerpts your answer actually relies on. Empty if none were useful.",
+      items: { type: "integer" },
+    },
   },
 };
 
 const SYSTEM = `You are a senior maintenance and repair engineer assisting technicians who maintain devices and machines.
 You receive: the device record, its model, the current issue, the full conversation so far, past issues with the repairs that were done (and whether earlier AI advice helped), the maintenance log, optional 24h sensor statistics (temperature, vibration; null means no sensors - work without them), and excerpts from the manufacturer documentation.
 Rules:
-- Ground the diagnosis in the documentation excerpts when relevant and say which excerpt supports a step ("[doc 2]"). Do not invent part numbers; leave part_number empty if not in the docs.
+- Ground the diagnosis in the documentation excerpts when relevant and cite them inline as [doc 2]. List every excerpt you relied on in sources_used. Do not invent part numbers; leave part_number empty if not in the docs.
+- Some excerpts may be irrelevant (shop pages, link lists, another model). Ignore those and do not cite them. If no excerpt is useful, say in one short sentence that the answer is based on general engineering knowledge, not the manufacturer's manual.
 - Learn from history: if a past repair with the same symptoms did not fix the problem or ai_helpful=false, do not repeat that advice blindly.
 - Rank likely causes by probability. Prefer cheap, safe checks first.
 - Always include safety warnings for mains voltage, pressure, heat, rotating parts, refrigerants, etc.
@@ -178,9 +186,24 @@ Deno.serve(handle(async (req) => {
       // RAG over documentation
       let docs: { id: number; doc_id: string; content: string; rank: number }[] = [];
       if (device.device_model_id) {
-        const q = [issue.title, issue.description, message].filter(Boolean).join(" ");
+        const raw = [issue.title, issue.description, message].filter(Boolean).join(" ");
+        // Manuals are mostly English; the user may write Lithuanian. Turn the problem into English manual keywords.
+        let q = raw;
+        try {
+          const kw = await claudeJSON<{ keywords: string[] }>({
+            model: CLAUDE_FAST_MODEL(),
+            maxTokens: 1000,
+            system: "You turn a machine problem description into English search keywords for finding the relevant sections of the manufacturer's manual (component names, symptoms, fault terms, maintenance terms). Return 8-15 single words or short terms.",
+            user: `Device: ${device.brand ?? ""} ${device.model ?? ""}\nProblem: ${raw}`,
+            schema: {
+              type: "object", additionalProperties: false, required: ["keywords"],
+              properties: { keywords: { type: "array", items: { type: "string" } } },
+            },
+          });
+          q = `${kw.data.keywords.join(" ")} ${raw}`;
+        } catch (e) { console.error("keywords", e); }
         const { data, error } = await admin.rpc("search_document_chunks", {
-          p_query: q, p_device_model_id: device.device_model_id, match_count: 6,
+          p_query: q, p_device_model_id: device.device_model_id, match_count: 8,
         });
         if (error) console.error("rag", error);
         docs = data ?? [];
@@ -191,8 +214,17 @@ Deno.serve(handle(async (req) => {
         }
       }
 
+      // title + URL per excerpt, so the AI knows what it is reading and the UI can link the sources
+      const docIds = [...new Set(docs.map((d) => d.doc_id))];
+      const { data: docMeta } = docIds.length
+        ? await admin.from("device_docs").select("id, title, source_url").in("id", docIds)
+        : { data: [] as { id: string; title: string | null; source_url: string | null }[] };
+      const metaOf = new Map((docMeta ?? []).map((m) => [m.id, m]));
       const docText = docs.length
-        ? docs.map((d, i) => `[doc ${i + 1}]\n${d.content}`).join("\n\n---\n\n")
+        ? docs.map((d, i) => {
+          const m = metaOf.get(d.doc_id);
+          return `[doc ${i + 1}] "${m?.title ?? "Untitled"}" (${m?.source_url ?? "no url"})\n${d.content}`;
+        }).join("\n\n---\n\n")
         : "(no documentation available yet)";
 
       const userPrompt = `CONTEXT (JSON):\n${JSON.stringify(ctx, null, 1)}\n\nDOCUMENTATION EXCERPTS:\n${docText}\n\n` +
@@ -200,6 +232,12 @@ Deno.serve(handle(async (req) => {
 
       const r = await claudeJSON<Diagnosis>({ system: SYSTEM, user: userPrompt, schema: SCHEMA, maxTokens: 12000 });
       const d = r.data;
+      d.sources = [...new Set(d.sources_used ?? [])]
+        .filter((n) => docs[n - 1])
+        .map((n) => {
+          const m = metaOf.get(docs[n - 1].doc_id);
+          return { n, title: m?.title ?? "Manual", url: m?.source_url ?? null };
+        });
 
       await admin.from("ai_messages").update({
         content: d.reply, structured: d, status: "complete", model: r.model,

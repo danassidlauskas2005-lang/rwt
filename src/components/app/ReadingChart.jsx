@@ -15,7 +15,13 @@ import { fmtTime } from '../../lib/format'
 export default function ReadingChart({ sensor, height = 280 }) {
   const { history, normalMax, warnMax, unit, label } = sensor
   const maxV = Math.max(...history.map((d) => d.v), warnMax)
+  const minV = Math.min(...history.map((d) => d.v), 0)
   const top = Math.ceil(maxV * 1.15)
+  // Grain can be below 0 °C in winter: let the axis go negative instead of clipping
+  const bottom = minV < 0 ? Math.floor(minV * 1.15) : 0
+  // Real modules send on change (irregular spacing): plot on a true time axis
+  const t0 = history.length ? history[0].t : Date.now()
+  const t1 = history.length ? history.at(-1).t : Date.now()
 
   return (
     <div style={{ height }} role="img" aria-label={`${label} over the last 24 hours`}>
@@ -28,7 +34,7 @@ export default function ReadingChart({ sensor, height = 280 }) {
             </linearGradient>
           </defs>
           <CartesianGrid stroke="#e7e5e4" vertical={false} />
-          <ReferenceArea y1={0} y2={normalMax} fill="#10b981" fillOpacity={0.07} ifOverflow="extendDomain" />
+          <ReferenceArea y1={bottom} y2={normalMax} fill="#10b981" fillOpacity={0.07} ifOverflow="extendDomain" />
           <ReferenceArea y1={normalMax} y2={warnMax} fill="#f59e0b" fillOpacity={0.15} />
           <ReferenceLine
             y={warnMax}
@@ -38,6 +44,9 @@ export default function ReadingChart({ sensor, height = 280 }) {
           />
           <XAxis
             dataKey="t"
+            type="number"
+            scale="time"
+            domain={t0 === t1 ? [t0 - 30 * 60 * 1000, t1 + 60 * 1000] : [t0, t1]}
             tickFormatter={fmtTime}
             tick={{ fill: '#78716c', fontSize: 12 }}
             axisLine={false}
@@ -45,7 +54,7 @@ export default function ReadingChart({ sensor, height = 280 }) {
             minTickGap={40}
           />
           <YAxis
-            domain={[0, top]}
+            domain={[bottom, top]}
             tick={{ fill: '#78716c', fontSize: 12 }}
             axisLine={false}
             tickLine={false}
@@ -57,11 +66,13 @@ export default function ReadingChart({ sensor, height = 280 }) {
             contentStyle={{ borderRadius: 8, border: '1px solid #e7e5e4', fontSize: 13 }}
           />
           <Area
-            type="monotone"
+            type={history.length > 300 ? 'linear' : 'monotone'}
             dataKey="v"
             stroke="#44403c"
             strokeWidth={2}
             fill="url(#readingFill)"
+            baseValue={bottom}
+            dot={history.length < 30 ? { r: 2.5, fill: '#44403c', strokeWidth: 0 } : false}
             isAnimationActive={false}
           />
         </AreaChart>
