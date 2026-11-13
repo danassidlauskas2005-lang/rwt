@@ -1,0 +1,265 @@
+// POST /functions/v1/diagnose
+// body: { issue_id: uuid, message?: string, search_parts?: boolean, wait?: boolean (default true) }
+// 1. stores the user's message (if given) in ai_messages
+// 2. builds context: get_ai_context (device, model, conversation, past issues+repairs, 24h sensors)
+//    + top documentation chunks (search_document_chunks, Postgres full-text search)
+// 3. asks Claude for a structured diagnosis
+// 4. writes assistant ai_message + recommendations + parts; optionally starts scrape-parts
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {
+  adminClient, claudeJSON, handle, HttpError, json, readBody, requireUser, runMaybeBackground,
+} from "../_shared/util.ts";
+
+interface Diagnosis {
+  reply: string;
+  diagnosis: {
+    summary: string;
+    likely_causes: { cause: string; probability: number; evidence: string }[];
+    severity: "low" | "medium" | "high" | "critical";
+    confidence: number;
+    safety_warnings: string[];
+  };
+  recommendations: {
+    type: "diagnosis" | "repair_step" | "safety" | "scheduled";
+    title: string;
+    body: string;
+    severity: "low" | "medium" | "high" | "critical";
+    steps: string[];
+    confidence: number;
+  }[];
+  parts: {
+    name: string;
+    part_number: string;
+    manufacturer: string;
+    quantity: number;
+    reason: string;
+    search_query: string;
+  }[];
+  follow_up_questions: string[];
+  needs_technician: boolean;
+}
+
+const SEV = { type: "string", enum: ["low", "medium", "high", "critical"] };
+const SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["reply", "diagnosis", "recommendations", "parts", "follow_up_questions", "needs_technician"],
+  properties: {
+    reply: { type: "string", description: "Markdown answer shown to the user, in the user's language" },
+    diagnosis: {
+      type: "object",
+      additionalProperties: false,
+      required: ["summary", "likely_causes", "severity", "confidence", "safety_warnings"],
+      properties: {
+        summary: { type: "string" },
+        likely_causes: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["cause", "probability", "evidence"],
+            properties: {
+              cause: { type: "string" },
+              probability: { type: "number", description: "0..1" },
+              evidence: { type: "string" },
+            },
+          },
+        },
+        severity: SEV,
+        confidence: { type: "number", description: "0..1" },
+        safety_warnings: { type: "array", items: { type: "string" } },
+      },
+    },
+    recommendations: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["type", "title", "body", "severity", "steps", "confidence"],
+        properties: {
+          type: { type: "string", enum: ["diagnosis", "repair_step", "safety", "scheduled"] },
+          title: { type: "string" },
+          body: { type: "string" },
+          severity: SEV,
+          steps: { type: "array", items: { type: "string" } },
+          confidence: { type: "number", description: "0..1" },
+        },
+      },
+    },
+    parts: {
+      type: "array",
+      description: "Replacement parts likely needed. Empty if none.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "part_number", "manufacturer", "quantity", "reason", "search_query"],
+        properties: {
+          name: { type: "string" },
+          part_number: { type: "string", description: "Empty string if unknown" },
+          manufacturer: { type: "string", description: "Empty string if unknown" },
+          quantity: { type: "integer" },
+          reason: { type: "string" },
+          search_query: { type: "string", description: "Web shop search query to buy this exact part" },
+        },
+      },
+    },
+    follow_up_questions: { type: "array", items: { type: "string" } },
+    needs_technician: { type: "boolean" },
+  },
+};
+
+const SYSTEM = `You are a senior maintenance and repair engineer assisting technicians who maintain devices and machines.
+You receive: the device record, its model, the current issue, the full conversation so far, past issues with the repairs that were done (and whether earlier AI advice helped), the maintenance log, optional 24h sensor statistics (temperature, vibration; null means no sensors - work without them), and excerpts from the manufacturer documentation.
+Rules:
+- Ground the diagnosis in the documentation excerpts when relevant and say which excerpt supports a step ("[doc 2]"). Do not invent part numbers; leave part_number empty if not in the docs.
+- Learn from history: if a past repair with the same symptoms did not fix the problem or ai_helpful=false, do not repeat that advice blindly.
+- Rank likely causes by probability. Prefer cheap, safe checks first.
+- Always include safety warnings for mains voltage, pressure, heat, rotating parts, refrigerants, etc.
+- Only list parts that are plausibly needed now.
+- If information is missing, ask concrete follow_up_questions.
+- Write "reply" and all user-facing text in the same language as the user's latest message (e.g. Lithuanian or English). Keep it concise and practical.`;
+
+function clamp01(n: number) {
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null;
+}
+
+Deno.serve(handle(async (req) => {
+  const admin = adminClient();
+  const user = await requireUser(req, admin);
+  const body = await readBody<{ issue_id?: string; message?: string; search_parts?: boolean; wait?: boolean }>(req);
+  if (!body.issue_id) throw new HttpError(400, "issue_id is required");
+
+  const { data: issue } = await admin.from("issues")
+    .select("id, device_id, user_id, title, description, status, severity, symptoms")
+    .eq("id", body.issue_id).maybeSingle();
+  if (!issue) throw new HttpError(404, "Issue not found");
+  const { data: device } = await admin.from("devices")
+    .select("id, user_id, brand, model, device_model_id").eq("id", issue.device_id).single();
+  if (!device || (device.user_id !== user.id && issue.user_id !== user.id)) throw new HttpError(404, "Issue not found");
+
+  const message = body.message?.trim();
+  if (message) {
+    const { error } = await admin.from("ai_messages").insert({
+      device_id: issue.device_id, issue_id: issue.id, user_id: user.id, role: "user", content: message,
+    });
+    if (error) throw error;
+  }
+
+  // placeholder assistant message so the UI can show "thinking" via realtime
+  const { data: pending, error: pErr } = await admin.from("ai_messages").insert({
+    device_id: issue.device_id, issue_id: issue.id, user_id: user.id, role: "assistant",
+    content: "", status: "pending",
+  }).select("id").single();
+  if (pErr) throw pErr;
+
+  if (issue.status === "open") await admin.from("issues").update({ status: "diagnosing" }).eq("id", issue.id);
+
+  // make sure documentation exists for this model (fire-and-forget)
+  if (device.device_model_id) {
+    const { data: m } = await admin.from("device_models").select("docs_status").eq("id", device.device_model_id).single();
+    if (m && (m.docs_status === "none" || m.docs_status === "failed")) {
+      const p = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/scrape-docs`, {
+        method: "POST",
+        headers: { Authorization: req.headers.get("Authorization")!, "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id: device.id }),
+      }).catch((e) => console.error("scrape-docs trigger", e));
+      // deno-lint-ignore no-explicit-any
+      (globalThis as any).EdgeRuntime?.waitUntil?.(p);
+    }
+  }
+
+  const work = (async () => {
+    try {
+      const { data: ctx, error: ctxErr } = await admin.rpc("get_ai_context", {
+        p_device_id: issue.device_id, p_issue_id: issue.id, p_history_limit: 10,
+      });
+      if (ctxErr) throw ctxErr;
+
+      // RAG over documentation
+      let docs: { id: number; doc_id: string; content: string; rank: number }[] = [];
+      if (device.device_model_id) {
+        const q = [issue.title, issue.description, message].filter(Boolean).join(" ");
+        const { data, error } = await admin.rpc("search_document_chunks", {
+          p_query: q, p_device_model_id: device.device_model_id, match_count: 6,
+        });
+        if (error) console.error("rag", error);
+        docs = data ?? [];
+        if (docs.length === 0) {
+          const { data } = await admin.from("document_chunks").select("id, doc_id, content")
+            .eq("device_model_id", device.device_model_id).order("chunk_index").limit(4);
+          docs = (data ?? []).map((d) => ({ ...d, rank: 0 }));
+        }
+      }
+
+      const docText = docs.length
+        ? docs.map((d, i) => `[doc ${i + 1}]\n${d.content}`).join("\n\n---\n\n")
+        : "(no documentation available yet)";
+
+      const userPrompt = `CONTEXT (JSON):\n${JSON.stringify(ctx, null, 1)}\n\nDOCUMENTATION EXCERPTS:\n${docText}\n\n` +
+        (message ? `LATEST USER MESSAGE:\n${message}` : `Give an initial diagnosis for the current issue.`);
+
+      const r = await claudeJSON<Diagnosis>({ system: SYSTEM, user: userPrompt, schema: SCHEMA, maxTokens: 12000 });
+      const d = r.data;
+
+      await admin.from("ai_messages").update({
+        content: d.reply, structured: d, status: "complete", model: r.model,
+        input_tokens: r.inputTokens, output_tokens: r.outputTokens,
+        context_snapshot: { context: ctx, doc_chunk_ids: docs.map((x) => x.id) },
+      }).eq("id", pending.id);
+
+      // recommendations
+      const sourceDoc = docs[0]?.doc_id ?? null;
+      let recIds: string[] = [];
+      if (d.recommendations?.length) {
+        const { data: recs } = await admin.from("recommendations").insert(d.recommendations.map((x) => ({
+          device_id: issue.device_id, issue_id: issue.id, ai_message_id: pending.id,
+          type: x.type, title: x.title, body: x.body, severity: x.severity,
+          steps: x.steps, confidence: clamp01(x.confidence), source_doc_id: sourceDoc,
+        }))).select("id");
+        recIds = (recs ?? []).map((x) => x.id);
+      }
+
+      // parts (skip ones already identified for this issue)
+      let partIds: string[] = [];
+      if (d.parts?.length) {
+        const { data: existing } = await admin.from("parts").select("name").eq("issue_id", issue.id);
+        const have = new Set((existing ?? []).map((p) => p.name.toLowerCase().trim()));
+        const fresh = d.parts.filter((p) => !have.has(p.name.toLowerCase().trim()));
+        if (fresh.length) {
+          const { data: parts } = await admin.from("parts").insert(fresh.map((p) => ({
+            issue_id: issue.id, device_id: issue.device_id, ai_message_id: pending.id,
+            recommendation_id: recIds[0] ?? null, name: p.name,
+            part_number: p.part_number || null, manufacturer: p.manufacturer || null,
+            quantity: Math.max(1, Math.round(p.quantity || 1)), reason: p.reason, search_query: p.search_query,
+          }))).select("id");
+          partIds = (parts ?? []).map((p) => p.id);
+        }
+      }
+
+      // escalate issue severity if AI thinks it's worse
+      const order = ["low", "medium", "high", "critical"];
+      if (order.indexOf(d.diagnosis.severity) > order.indexOf(issue.severity)) {
+        await admin.from("issues").update({ severity: d.diagnosis.severity }).eq("id", issue.id);
+      }
+
+      if (body.search_parts && partIds.length) {
+        const p = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/scrape-parts`, {
+          method: "POST",
+          headers: { Authorization: req.headers.get("Authorization")!, "Content-Type": "application/json" },
+          body: JSON.stringify({ issue_id: issue.id }),
+        }).catch((e) => console.error("scrape-parts trigger", e));
+        // deno-lint-ignore no-explicit-any
+        (globalThis as any).EdgeRuntime?.waitUntil?.(p);
+      }
+
+      return { message_id: pending.id, recommendation_ids: recIds, part_ids: partIds, result: d };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await admin.from("ai_messages").update({ status: "error", error: msg }).eq("id", pending.id);
+      throw e;
+    }
+  })();
+
+  const result = await runMaybeBackground(work, body.wait !== false);
+  return result ? json(result) : json({ message_id: pending.id, status: "pending" }, 202);
+}));

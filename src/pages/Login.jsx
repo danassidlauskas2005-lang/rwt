@@ -1,16 +1,48 @@
-import { useNavigate, Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Wordmark from '../components/brand/Wordmark'
 import RootLines from '../components/brand/RootLines'
 import Button from '../components/ui/Button'
 import SiteFooter from '../components/brand/SiteFooter'
+import { useAuth } from '../data/auth'
 
-// Hackathon login: no real auth yet — submitting goes straight to the dashboard.
+// Supabase Auth: email + password. One screen for both log in and sign up.
 export default function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { user, signIn, signUp } = useAuth()
+  const [mode, setMode] = useState('login') // login | signup
+  const [form, setForm] = useState({ name: '', email: '', password: '' })
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const onSubmit = (e) => {
+  const goTo = location.state?.from || '/app'
+  if (user) return <Navigate to={goTo} replace />
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const signup = mode === 'signup'
+
+  const onSubmit = async (e) => {
     e.preventDefault()
-    navigate('/app')
+    setError('')
+    setInfo('')
+    setBusy(true)
+    const { data, error: err } = signup
+      ? await signUp(form.email.trim(), form.password, form.name.trim())
+      : await signIn(form.email.trim(), form.password)
+    setBusy(false)
+    if (err) {
+      setError(err.message)
+      return
+    }
+    // With "Confirm email" on, sign-up returns no session until the link is clicked
+    if (signup && !data.session) {
+      setInfo('Account created. Check your email for the confirmation link, then log in.')
+      setMode('login')
+      return
+    }
+    navigate(goTo, { replace: true })
   }
 
   const field =
@@ -23,23 +55,66 @@ export default function Login() {
           <Wordmark />
         </Link>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-          <h1 className="text-2xl font-semibold tracking-tight">Log in to Rwt</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{signup ? 'Create your Rwt account' : 'Log in to Rwt'}</h1>
           <p className="mt-1 text-sm text-muted">See your machines, alerts and repair reports.</p>
           <form onSubmit={onSubmit} className="mt-8 space-y-5">
+            {signup && (
+              <label className="block text-sm font-medium">
+                Full name
+                <input type="text" autoComplete="name" required value={form.name} onChange={set('name')} className={field} />
+              </label>
+            )}
             <label className="block text-sm font-medium">
               Work email
-              <input type="email" autoComplete="email" placeholder="you@company.com" className={field} />
+              <input
+                type="email"
+                autoComplete="email"
+                required
+                placeholder="you@company.com"
+                value={form.email}
+                onChange={set('email')}
+                className={field}
+              />
             </label>
             <label className="block text-sm font-medium">
               Password
-              <input type="password" autoComplete="current-password" className={field} />
+              <input
+                type="password"
+                autoComplete={signup ? 'new-password' : 'current-password'}
+                required
+                minLength={6}
+                value={form.password}
+                onChange={set('password')}
+                className={field}
+              />
             </label>
-            <Button type="submit" size="lg" className="w-full">
-              Log in
+            {error && (
+              <p role="alert" className="rounded-lg bg-critical-soft px-3 py-2 text-sm text-critical-ink">
+                {error}
+              </p>
+            )}
+            {info && (
+              <p role="status" className="rounded-lg bg-healthy-soft px-3 py-2 text-sm text-healthy-ink">
+                {info}
+              </p>
+            )}
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              {busy ? 'Please wait…' : signup ? 'Create account' : 'Log in'}
             </Button>
           </form>
           <p className="mt-6 text-center text-sm text-muted">
-            Demo build: any details will work, so please don’t type a real password.
+            {signup ? 'Already have an account?' : 'New to Rwt?'}{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setMode(signup ? 'login' : 'signup')
+                setError('')
+                setInfo('')
+              }}
+              className="font-medium text-brand underline-offset-4 hover:underline"
+            >
+              {signup ? 'Log in' : 'Create an account'}
+            </button>
           </p>
         </div>
         <SiteFooter as="div" flush tone="light" divider={false} />

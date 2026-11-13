@@ -1,10 +1,10 @@
 import { NavLink, Outlet, Link } from 'react-router-dom'
-import { Bell, BookOpen, Cpu, LayoutDashboard, Lightbulb, Search, Siren, Wrench } from 'lucide-react'
+import { Bell, BookOpen, Cpu, LayoutDashboard, Lightbulb, LogOut, Search, Siren, Wrench } from 'lucide-react'
 import Wordmark from '../brand/Wordmark'
 import SiteFooter from '../brand/SiteFooter'
 import Toast from './Toast'
 import { useData } from '../../data/store'
-import { CURRENT_USER } from '../../data/mock'
+import { useAuth } from '../../data/auth'
 
 const NAV = [
   { to: '/app', label: 'Dashboard', Icon: LayoutDashboard, end: true },
@@ -15,6 +15,7 @@ const NAV = [
 
 export default function AppShell() {
   const { alerts, showNotes, toggleNotes } = useData()
+  const { profile, signOut } = useAuth()
   const openCount = alerts.filter((a) => a.state !== 'resolved').length
 
   return (
@@ -96,12 +97,21 @@ export default function AppShell() {
             </Link>
             <div className="flex items-center gap-2">
               <span className="grid size-9 place-items-center rounded-full bg-brand text-sm font-semibold text-white">
-                {CURRENT_USER.initials}
+                {profile?.initials}
               </span>
               <span className="hidden text-sm leading-tight lg:block">
-                <span className="block font-medium">{CURRENT_USER.name}</span>
-                <span className="block text-xs text-muted">{CURRENT_USER.role}</span>
+                <span className="block font-medium">{profile?.name}</span>
+                <span className="block text-xs text-muted">{profile?.email}</span>
               </span>
+              <button
+                type="button"
+                onClick={signOut}
+                title="Log out"
+                aria-label="Log out"
+                className="grid size-11 place-items-center rounded-lg text-muted hover:bg-stone-100 hover:text-ink md:size-10"
+              >
+                <LogOut className="size-4.5" aria-hidden />
+              </button>
             </div>
           </div>
         </header>

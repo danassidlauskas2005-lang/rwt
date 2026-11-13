@@ -1,4 +1,5 @@
 export function timeAgo(ts) {
+  if (!ts) return 'never'
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
   if (s < 60) return 'just now'
   const m = Math.round(s / 60)
@@ -22,7 +23,7 @@ export const pctAboveNormal = (value, normalMax) =>
 /** Voice rule: what happened, with number + unit. */
 export function alertMessage(alert, machine) {
   const s = machine?.sensors.find((x) => x.key === alert.sensorKey)
-  if (!s) return ''
+  if (!s || alert.value == null) return alert.description || alert.title || ''
   const pct = pctAboveNormal(alert.value, s.normalMax)
   return `${s.label} on ${machine.name} is ${pct}% above normal (${alert.value} ${s.unit}).`
 }

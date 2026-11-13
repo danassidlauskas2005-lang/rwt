@@ -19,7 +19,7 @@ const chipLabel = (m) => (m < 60 ? `${m} min` : `${m / 60} h`)
 export default function LogRepair() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { alertById, machineById, repairs, logRepair } = useData()
+  const { alertById, machineById, repairs, logRepair, loading } = useData()
   const alert = alertById(id)
   const machine = alert && machineById(alert.machineId)
 
@@ -32,11 +32,13 @@ export default function LogRepair() {
     minutes: 30,
     outcome: 'fixed',
     photos: [],
+    aiHelpful: null,
   })
   const [showMore, setShowMore] = useState(false)
   const [customTime, setCustomTime] = useState(false)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }))
 
+  if ((!alert || !machine) && loading) return <p className="py-20 text-center text-sm text-muted">Loading…</p>
   if (!alert || !machine) {
     return (
       <div className="py-20 text-center">
@@ -77,6 +79,7 @@ export default function LogRepair() {
       minutes,
       outcome: form.outcome,
       photos: form.photos.map((f) => f.name),
+      aiHelpful: form.aiHelpful,
     })
     // The machine page opens with a confirmation instead of landing there silently
     navigate(`/app/machines/${machine.id}`, { state: { repaired: { rootCause, minutes, outcome: form.outcome } } })
@@ -221,6 +224,22 @@ export default function LogRepair() {
             {Object.entries(OUTCOMES).map(([k, v]) => (
               <button key={k} type="button" className={`${chip(form.outcome === k)} justify-center rounded-lg px-2`} aria-pressed={form.outcome === k} onClick={() => set('outcome')(k)}>
                 {v}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className={label}>Did the AI assistant's advice help?</legend>
+          <p className="mt-0.5 text-xs text-muted">The AI uses this next time this machine has a similar fault.</p>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {[
+              [true, 'Yes'],
+              [false, 'No'],
+              [null, "Didn't use it"],
+            ].map(([v, l]) => (
+              <button key={l} type="button" className={`${chip(form.aiHelpful === v)} justify-center rounded-lg px-2`} aria-pressed={form.aiHelpful === v} onClick={() => set('aiHelpful')(v)}>
+                {l}
               </button>
             ))}
           </div>

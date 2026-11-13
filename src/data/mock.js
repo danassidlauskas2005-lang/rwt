@@ -33,7 +33,7 @@ function series(seed, base, spread, drift = 0) {
   })
 }
 
-function sensor(key, seed, base, spread, drift) {
+export function sensor(key, seed, base, spread, drift) {
   const history = series(seed, base, spread, drift)
   return { key, ...SENSOR_META[key], history, value: history.at(-1).v }
 }
@@ -305,3 +305,46 @@ export const initialRepairs = [
 ]
 
 export const CURRENT_USER = { name: 'Field Engineer', initials: 'FE', role: 'Engineer' }
+
+// Hash a string (e.g. a device uuid) into a stable seed, so a machine's simulated line never changes
+export function seedOf(str) {
+  let h = 2166136261
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+// Simulated readings for a machine with no real sensor data yet (no ESP32 / phone attached).
+// The status bends the line so the chart agrees with what the machine says.
+export function simulatedSensors(id, status = 'healthy') {
+  const seed = seedOf(id)
+  const vibDrift = status === 'critical' ? 5 : status === 'repair' ? 4.2 : 0
+  const tempDrift = status === 'warning' ? 15 : status === 'critical' ? 9 : 0
+  const vib = sensor('vibration', seed, 2 + (seed % 20) / 10, 0.7, vibDrift)
+  const temp = sensor('temperature', seed + 1, 45 + (seed % 20), 4, tempDrift)
+  return status === 'warning' ? [temp, vib] : [vib, temp]
+}
+
+// Demo machines a new account can load with one click (same as the old mock data)
+// Real brand + model per demo machine, so the AI assistant can look up actual manuals
+const DEMO_MODELS = {
+  'pump-3': ['Grundfos', 'CR 10-4'],
+  'compressor-2': ['Atlas Copco', 'GA 11'],
+  'gearbox-4': ['SEW-Eurodrive', 'R47'],
+  'conveyor-1': ['Siemens', '1LE1001'],
+  'fan-7': ['ebm-papst', 'W3G300'],
+  'pump-5': ['Grundfos', 'NB 50-200'],
+  'lathe-1': ['Haas', 'ST-10'],
+  'mixer-2': ['Lightnin', 'XJ-50'],
+}
+
+export const DEMO_MACHINES = initialMachines
+  .filter((m) => m.status !== 'offline')
+  .map(({ id, name, type, location, status }) => ({
+    key: id,
+    name,
+    type,
+    location,
+    status,
+    brand: DEMO_MODELS[id]?.[0] ?? null,
+    model: DEMO_MODELS[id]?.[1] ?? null,
+  }))

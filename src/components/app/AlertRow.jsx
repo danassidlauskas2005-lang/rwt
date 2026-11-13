@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Sparkles } from 'lucide-react'
 import { StatusDot, StatusPill } from '../ui/Status'
 import Button from '../ui/Button'
 import { useData } from '../../data/store'
@@ -69,6 +70,12 @@ export default function AlertRow({ alert }) {
               <QuietAction onClick={() => unassign(alert.id)}>Unassign</QuietAction>
             </>
           )}
+          <Link
+            to={`/app/machines/${alert.machineId}?alert=${alert.id}`}
+            className="inline-flex h-11 items-center gap-1 rounded-lg px-2.5 text-sm font-medium text-brand underline-offset-4 transition-[color,background-color] hover:bg-brand-soft hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:h-10"
+          >
+            <Sparkles className="size-4" aria-hidden /> Ask AI
+          </Link>
         </div>
       )}
     </li>

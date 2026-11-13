@@ -10,7 +10,7 @@ import { timeAgo } from '../../lib/format'
 export default function MachineCard({ machine, live = false }) {
   const s = machine.sensors[0]
   const offline = machine.status === 'offline'
-  const liveOn = live && !offline
+  const liveOn = live && !offline && Boolean(s)
   const [reading, setReading] = useState(null)
   const showLive = liveOn && reading
   const status = showLive ? reading.status : machine.status
@@ -29,6 +29,11 @@ export default function MachineCard({ machine, live = false }) {
         </div>
         <StatusPill status={status} />
       </div>
+      {!s ? (
+        <p className="mt-4 text-sm text-muted">
+          {machine.sensorMode === 'waiting' ? 'Sensor module added · waiting for first reading' : 'No sensor module'}
+        </p>
+      ) : (
       <div className="mt-4 flex items-end justify-between gap-3">
         <div>
           <div className="text-xs text-muted">{s.label}</div>
@@ -49,6 +54,7 @@ export default function MachineCard({ machine, live = false }) {
           onReading={setReading}
         />
       </div>
+      )}
     </Link>
   )
 }
