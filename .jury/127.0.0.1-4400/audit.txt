@@ -1,0 +1,23 @@
+﻿FAIL  /                             0 <h1> elements (want exactly 1)
+FAIL  /                             no <main> landmark
+FAIL  site                          a missing URL returned HTTP 200, not 404
+WARN  /                             no canonical link
+WARN  /                             missing og:title
+WARN  /                             missing og:description
+WARN  /                             missing og:image
+WARN  /                             missing twitter:card
+WARN  /                             only 0 words of visible text (thin content)
+WARN  /                             ttf/otf font shipped: 6NUh8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0K7iN7hzFUPJH58nib1603gg7S2nfgRYIctxujDg.ttf (use woff2)
+WARN  /                             ttf/otf font shipped: 6NUh8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0K7iN7hzFUPJH58nib1603gg7S2nfgRYIcaRyjDg.ttf (use woff2)
+WARN  /                             ttf/otf font shipped: 6NUh8FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0K7iN7hzFUPJH58nib1603gg7S2nfgRYIcUByjDg.ttf (use woff2)
+WARN  /                             ttf/otf font shipped: UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf (use woff2)
+WARN  /                             ttf/otf font shipped: UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuI6fMZg.ttf (use woff2)
+WARN  /                             ttf/otf font shipped: UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuGKYMZg.ttf (use woff2)
+WARN  /                             ttf/otf font shipped: UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuFuYMZg.ttf (use woff2)
+WARN  /                             ttf/otf font shipped: tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8-qxjPQ.ttf (use woff2)
+WARN  /                             JS 322 KB gzipped (aim < 300 KB; lazy-load heavy libraries)
+WARN  /                             fonts 1591 KB (fewer weights, variable font, subset)
+
+1 pages crawled from http://127.0.0.1:4400/
+heaviest page /: ~1924 KB | html 0 | JS 322 (gz) | CSS 10 (gz) | fonts 1591 | images 0
+3 FAIL, 16 WARN

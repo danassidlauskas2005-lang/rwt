@@ -1,0 +1,48 @@
+[
+  {
+    "page": "home",
+    "url": "http://127.0.0.1:4400/",
+    "errors": 0,
+    "overflow": false,
+    "smallTargets": 0,
+    "hiddenTextReduced": 2,
+    "movingReduced": false,
+    "heroSettledMs": 3990,
+    "mobileLcpMs": 3852,
+    "mobileCls": 0.192,
+    "desktopFps": 60,
+    "mobileFps": 58,
+    "axeSerious": 0,
+    "axeViolations": [],
+    "skipLinkFirst": false,
+    "noVisibleFocus": 0,
+    "invisibleFocus": 0,
+    "noHoverChange": 0,
+    "colorOnly": 2,
+    "idleMotion": true
+  },
+  {
+    "page": "404",
+    "url": "http://127.0.0.1:4400/__shoot-missing-page-1794531225583",
+    "errors": 0,
+    "overflow": false,
+    "smallTargets": 0,
+    "hiddenTextReduced": 0,
+    "movingReduced": false,
+    "heroSettledMs": 2377,
+    "mobileLcpMs": 2432,
+    "mobileCls": 0.003,
+    "desktopFps": 61,
+    "mobileFps": 60,
+    "axeSerious": 1,
+    "axeViolations": [
+      "color-contrast x1"
+    ],
+    "skipLinkFirst": false,
+    "noVisibleFocus": 0,
+    "invisibleFocus": 0,
+    "noHoverChange": 0,
+    "colorOnly": 2,
+    "idleMotion": false
+  }
+]

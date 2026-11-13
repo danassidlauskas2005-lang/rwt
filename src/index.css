@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+/*
+  Rwt design tokens — see DESIGN.md §3–4.
+  Every --color-* below becomes a Tailwind utility: bg-soil, text-bark, border-line, bg-critical-soft, ...
+*/
+@theme {
+  /* Type */
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Earthy brand base — landing page (clay + moss are NEVER used inside /app) */
+  --color-bark: #2b211a;
+  --color-soil: #4a3728;
+  --color-clay: #b5653a;
+  /* Clay variants that pass 4.5:1 for small text and button labels */
+  --color-clay-deep: #9e5632; /* button fill under bone text (4.96:1) */
+  --color-clay-ink: #8c4d2b; /* small clay text on bone or sand (4.96:1 on sand) */
+  --color-clay-light: #d08a5e; /* small clay text on bark (5.60:1) */
+  --color-moss: #5e6b3f;
+  --color-sand: #e9dfcf;
+  --color-bone: #f7f3ec;
+
+  /* App neutrals (warm stone) */
+  --color-bg: #fafaf9;
+  --color-surface: #ffffff;
+  --color-line: #e7e5e4;
+  --color-ink: #1c1917;
+  --color-muted: #78716c;
+  --color-brand: #4a3728;
+  --color-brand-soft: #f3ede6;
+
+  /* Status — solid (dots, chart lines), soft (pill bg), ink (AA-contrast text on soft) */
+  --color-healthy: #10b981;
+  --color-healthy-soft: #ecfdf5;
+  --color-healthy-ink: #047857;
+
+  --color-warning: #f59e0b;
+  --color-warning-soft: #fffbeb;
+  --color-warning-ink: #b45309;
+
+  --color-critical: #dc2626;
+  --color-critical-soft: #fef2f2;
+  --color-critical-ink: #b91c1c;
+
+  --color-repair: #2563eb;
+  --color-repair-soft: #eff6ff;
+  --color-repair-ink: #1d4ed8;
+
+  --color-offline: #a8a29e;
+  --color-offline-soft: #f5f5f4;
+  --color-offline-ink: #57534e;
+
+  /* Card depth: a hairline ring plus soft layered shadows, instead of a border that fakes it.
+     Becomes shadow-card / shadow-card-hover. */
+  --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 12px rgb(0 0 0 / 0.04);
+  --shadow-card-hover: 0 0 0 1px rgb(0 0 0 / 0.12), 0 2px 4px rgb(0 0 0 / 0.06), 0 8px 20px rgb(0 0 0 / 0.08);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-bg font-sans text-ink;
+  }
+  /* Placeholders ship at 50% opacity (3.3:1). Muted stone on white is 4.8:1. */
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+}
+
+/* Undo / confirmation toast: rises in with an exponential ease-out */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.toast-in {
+  animation: toast-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-in {
+    animation-duration: 1ms;
+  }
+}
+
+/* Subtle paper grain for the landing page */
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/*
+  Hairline isometric figures (DESIGN.md §9) — one theme per surface.
+  --hairline-plate MUST equal the background the figure sits on.
+*/
+.hl-bark {
+  --hairline-plate: #2b211a;
+  --hairline-hi: #f7f3ec;
+  --hairline-edge: #e9dfcf;
+  --hairline-mid: #b5653a;
+  --hairline-lo: #5a4636;
+  --hairline-stroke: 0.9;
+}
+.hl-sand {
+  --hairline-plate: #e9dfcf;
+  --hairline-hi: #2b211a;
+  --hairline-edge: #4a3728;
+  --hairline-mid: #5e6b3f;
+  --hairline-lo: #c4b49b;
+  --hairline-stroke: 0.9;
+}
+.hl-bone {
+  --hairline-plate: #f7f3ec;
+  --hairline-hi: #2b211a;
+  --hairline-edge: #4a3728;
+  --hairline-mid: #b5653a;
+  --hairline-lo: #d8ccb8;
+  --hairline-stroke: 0.9;
+}
+/* Inside the app: neutral stone only, no clay/moss */
+.hl-app {
+  --hairline-plate: #ffffff;
+  --hairline-hi: #1c1917;
+  --hairline-edge: #57534e;
+  --hairline-mid: #a8a29e;
+  --hairline-lo: #e7e5e4;
+  --hairline-stroke: 0.9;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

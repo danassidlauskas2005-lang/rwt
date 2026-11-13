@@ -1,0 +1,175 @@
+import { useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, MapPin, Wrench, X } from 'lucide-react'
+import { useData } from '../../data/store'
+import { Card, CardHeader } from '../../components/ui/Card'
+import { STATUS, StatusPill } from '../../components/ui/Status'
+import Button from '../../components/ui/Button'
+import ReadingChart from '../../components/app/ReadingChart'
+import WhyNote from '../../components/app/WhyNote'
+import { OUTCOMES } from '../../data/mock'
+import { alertMessage, fmtDate, fmtTime, sensorState, timeAgo } from '../../lib/format'
+
+// The end of the repair flow: say what just happened, in the machine's own words
+function RepairBanner({ machine, repaired, onClose }) {
+  const fixed = repaired.outcome === 'fixed'
+  const Icon = fixed ? CheckCircle2 : AlertTriangle
+  const headline = fixed
+    ? `Repair logged. ${machine.name} is healthy again.`
+    : repaired.outcome === 'temporary'
+      ? `Repair logged. ${machine.name} is running again, but keep an eye on it.`
+      : `Repair logged. ${machine.name} needs a follow-up visit.`
+  return (
+    <div
+      role="status"
+      className={`toast-in flex items-start gap-3 rounded-xl border p-4 ${
+        fixed ? 'border-healthy/30 bg-healthy-soft text-healthy-ink' : 'border-warning/40 bg-warning-soft text-warning-ink'
+      }`}
+    >
+      <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{headline}</p>
+        <p className="mt-0.5 text-sm">
+          {repaired.rootCause} · {repaired.minutes} min · {OUTCOMES[repaired.outcome]}
+        </p>
+        <Link to="/app/repairs" className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 md:min-h-9">
+          View in repairs
+        </Link>
+      </div>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Dismiss"
+        className="-m-2 grid size-11 shrink-0 place-items-center rounded-lg hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </div>
+  )
+}
+
+export default function MachineDetail() {
+  const { id } = useParams()
+  const { machineById, alerts, repairs } = useData()
+  const machine = machineById(id)
+  const [sensorKey, setSensorKey] = useState(machine?.sensors[0].key)
+  // Set by the repair form when it sends you here after "Mark resolved"
+  const repaired = useLocation().state?.repaired
+  const [bannerOpen, setBannerOpen] = useState(true)
+
+  if (!machine) {
+    return (
+      <div className="py-20 text-center">
+        <p className="font-semibold">Machine not found.</p>
+        <Button to="/app/machines" variant="secondary" className="mt-4">Back to machines</Button>
+      </div>
+    )
+  }
+
+  const sensor = machine.sensors.find((s) => s.key === sensorKey) ?? machine.sensors[0]
+  const myAlerts = alerts.filter((a) => a.machineId === id)
+  const assigned = myAlerts.find((a) => a.state === 'assigned')
+
+  const timeline = [
+    ...myAlerts.map((a) => ({ kind: 'alert', t: a.createdAt, a })),
+    ...repairs.filter((r) => r.machineId === id).map((r) => ({ kind: 'repair', t: r.completedAt, r })),
+  ].sort((x, y) => y.t - x.t)
+
+  return (
+    <div className="space-y-6">
+      <Link to="/app/machines" className="-my-2.5 inline-flex items-center gap-1 py-2.5 text-sm text-muted hover:text-ink">
+        <ArrowLeft className="size-4" aria-hidden /> Machines
+      </Link>
+
+      {repaired && bannerOpen && <RepairBanner machine={machine} repaired={repaired} onClose={() => setBannerOpen(false)} />}
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-balance text-2xl font-semibold tracking-tight sm:text-3xl">{machine.name}</h1>
+            <StatusPill status={machine.status} />
+          </div>
+          <p className="mt-1 flex items-center gap-1 text-sm text-muted">
+            {machine.type} · <MapPin className="size-3.5" aria-hidden /> {machine.location}
+          </p>
+        </div>
+        {assigned && (
+          <Button to={`/app/alerts/${assigned.id}/repair`} size="lg">
+            <Wrench className="size-4" aria-hidden /> Log repair
+          </Button>
+        )}
+      </div>
+
+      {/* Sensor tiles double as chart tabs */}
+      <div className="grid gap-4 sm:grid-cols-2" role="tablist" aria-label="Sensors">
+        {machine.sensors.map((s) => {
+          const st = sensorState(s)
+          const on = s.key === sensor.key
+          return (
+            <button
+              key={s.key}
+              role="tab"
+              aria-selected={on}
+              onClick={() => setSensorKey(s.key)}
+              className={`rounded-xl border bg-surface p-5 text-left shadow-card transition-[box-shadow,border-color] ${
+                on ? 'border-brand ring-2 ring-brand-soft' : 'border-transparent hover:shadow-card-hover'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-muted">{s.label}</span>
+                <StatusPill status={st} />
+              </div>
+              <div className="mt-2 text-3xl font-semibold tabular-nums">
+                {s.value} <span className="text-base font-medium text-muted">{s.unit}</span>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                Normal up to {s.normalMax} {s.unit} · critical above {s.warnMax} {s.unit}
+              </p>
+            </button>
+          )
+        })}
+      </div>
+
+      <Card>
+        <CardHeader title={`${sensor.label} — last 24 hours`} subtitle="Green = normal · amber = warning · dashed red = critical" />
+        <div className="p-3 sm:p-5">
+          <WhyNote id="chart" method="detection" className="mb-4" />
+          <ReadingChart sensor={sensor} />
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="History" subtitle="Alerts and repairs for this machine" />
+        {timeline.length ? (
+          <ol className="relative px-5 py-5">
+            {timeline.map((e, i) => {
+              const isAlert = e.kind === 'alert'
+              const tone = isAlert ? (e.a.state === 'resolved' ? 'healthy' : e.a.severity) : 'repair'
+              const Icon = isAlert ? BellRing : Wrench
+              return (
+                <li key={i} className="relative flex gap-4 pb-6 last:pb-0">
+                  {i < timeline.length - 1 && <span className="absolute left-4 top-9 bottom-0 w-px bg-line" />}
+                  <span className={`grid size-8 shrink-0 place-items-center rounded-full ${STATUS[tone].pill}`}>
+                    <Icon className="size-4" aria-hidden />
+                  </span>
+                  <div className="min-w-0 pt-1">
+                    <p className="text-sm font-medium">
+                      {isAlert ? alertMessage(e.a, machine) : `Repair: ${e.r.rootCause}`}
+                    </p>
+                    {!isAlert && <p className="mt-0.5 text-sm text-stone-700">{e.r.actions}</p>}
+                    <p className="mt-0.5 text-xs text-muted">
+                      {fmtDate(e.t)} {fmtTime(e.t)} · {timeAgo(e.t)}
+                      {!isAlert && ` · ${e.r.engineer} · ${OUTCOMES[e.r.outcome]}`}
+                    </p>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        ) : (
+          <p className="px-5 py-8 text-center text-sm text-muted">No alerts or repairs yet.</p>
+        )}
+      </Card>
+    </div>
+  )
+}

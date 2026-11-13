@@ -1,0 +1,204 @@
+{
+  "url": "http://127.0.0.1:4400/method",
+  "errors": [],
+  "failed": [],
+  "desktop": {
+    "loadMs": 162,
+    "loaderMs": null,
+    "settledMs": 3040,
+    "vitals": {
+      "lcpMs": 1280,
+      "lcpElement": "p",
+      "cls": 0
+    },
+    "height": 5568,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "An MVP, built with reasons."
+    ],
+    "smallTargets": [
+      "Home 59x20"
+    ],
+    "glHidden": [],
+    "title": "Rwt — Get to the root",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    },
+    "idleMotion": true,
+    "idleAt": "top"
+  },
+  "mobile": {
+    "throttled": true,
+    "loadMs": 2271,
+    "loaderMs": null,
+    "settledMs": 4808,
+    "vitals": {
+      "lcpMs": 2784,
+      "lcpElement": "h1.mt-3",
+      "cls": 0.035
+    },
+    "height": 8487,
+    "overflowX": false,
+    "offenders": [],
+    "h1": [
+      "An MVP, built with reasons."
+    ],
+    "smallTargets": [],
+    "glHidden": [],
+    "title": "Rwt — Get to the root",
+    "glOn": false,
+    "scrollFps": {
+      "fps": 60,
+      "worstFrameMs": 17
+    }
+  },
+  "files": [
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-00-firstpaint.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-01-hero.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-02-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-03-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-04-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-05-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-06-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\d-07-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\k-01-focus.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\k-02-focus.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\k-03-focus.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\k-04-focus.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-01-rest.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-01-hover.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-02-rest.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-02-hover.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-03-rest.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-03-hover.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-04-rest.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-04-hover.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-05-rest.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\h-05-hover.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\m-01-hero.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\m-02-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\m-03-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\m-04-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\m-05-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\m-06-scroll.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\r-01-hero.png",
+    "C:\\Users\\danas\\Desktop\\Unfair\\.jury\\127.0.0.1-4400\\shots\\method\\r-02-mid.png"
+  ],
+  "notes": [
+    "desktop FPS runs headless on a software GPU: treat it as a floor, not a measurement of real hardware",
+    "mobile runs at 4x CPU slowdown on slow 4G: mobile.vitals and mobile.scrollFps are the numbers that count",
+    "loadMs: ms from navigation to the load event, null if it had not fired after 30 s (desktop) or 60 s (phone); a heavy page takes long, while visitors see content at vitals.lcpMs. loaderMs: ms until the #loader ended, null when the page has none",
+    "settledMs: ms from navigation by which the first screen stopped changing, never before the fixed wait. null: still changing at the cap, either a long intro or continuous motion (a live shader, video); d-01-hero / m-01-hero tell which. reduced.moving: the screen was still changing 1.5 s after load with reduced motion on"
+  ],
+  "keyboard": {
+    "stops": [
+      "a \"rwt\"",
+      "a \"Home\"",
+      "a \"Log in\"",
+      "a \"Why a clip-on sensor\"",
+      "a \"How we decide what is “worrying”\"",
+      "a \"Getting the warning to the right person\"",
+      "a \"Why the engineer reports the root cause\"",
+      "a \"The stack, layer by layer\"",
+      "a \"Why the app looks so calm\"",
+      "a \"Try the dashboard\"",
+      "(body: focus left the page)"
+    ],
+    "skipLinkFirst": false,
+    "noVisibleFocus": [],
+    "invisibleFocus": [],
+    "stuck": false
+  },
+  "hover": {
+    "targets": [
+      {
+        "shot": "h-01",
+        "label": "a \"rwt\"",
+        "interactive": true,
+        "primary": true,
+        "react": "none",
+        "changed": []
+      },
+      {
+        "shot": "h-02",
+        "label": "a \"Home\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "borderColor",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-03",
+        "label": "a \"Log in\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "backgroundColor"
+        ]
+      },
+      {
+        "shot": "h-04",
+        "label": "a \"Why a clip-on sensor\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "borderColor",
+          "textDecorationColor"
+        ]
+      },
+      {
+        "shot": "h-05",
+        "label": "a \"Try the dashboard\"",
+        "interactive": true,
+        "primary": true,
+        "react": "color",
+        "changed": [
+          "color",
+          "backgroundColor",
+          "borderColor",
+          "textDecorationColor"
+        ]
+      }
+    ],
+    "noHoverChange": [
+      "h-01 a \"rwt\""
+    ],
+    "colorOnly": [
+      "h-02 a \"Home\"",
+      "h-03 a \"Log in\"",
+      "h-04 a \"Why a clip-on sensor\"",
+      "h-05 a \"Try the dashboard\""
+    ],
+    "covered": [],
+    "cursorFollower": false
+  },
+  "reduced": {
+    "hiddenText": 0,
+    "moving": false
+  },
+  "a11y": {
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "count": 1,
+        "nodes": [
+          ".hidden (#7e6f63 on #f7f3ec, 4.37:1, needs 4.5:1)"
+        ]
+      }
+    ],
+    "serious": 1,
+    "contrastNeedsReview": 12
+  }
+}
