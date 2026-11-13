@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Plus, Trash2, X } from 'lucide-react'
 import { useData } from '../../data/store'
 import MachineCard from '../../components/app/MachineCard'
 import { STATUS } from '../../components/ui/Status'
@@ -108,6 +109,15 @@ export default function Machines() {
   const { machines, loading, loadError, loadDemo } = useData()
   const [filter, setFilter] = useState('all')
   const [adding, setAdding] = useState(false)
+  // Set by the machine page after a removal. Kept in state, then cleared from the history entry,
+  // so a refresh does not show the note again.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [removed, setRemoved] = useState(location.state?.removed ?? null)
+  useEffect(() => {
+    if (location.state?.removed) navigate(location.pathname, { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const shown = filter === 'all' ? machines : machines.filter((m) => m.status === filter)
 
   return (
@@ -123,6 +133,23 @@ export default function Machines() {
           </Button>
         )}
       </div>
+
+      {removed && (
+        <div role="status" className="toast-in flex items-start gap-3 rounded-xl bg-surface p-4 shadow-card">
+          <Trash2 className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden />
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="font-semibold">{removed}</span> was removed.
+          </p>
+          <button
+            type="button"
+            onClick={() => setRemoved(null)}
+            aria-label="Dismiss"
+            className="-m-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
 
       {loadError && (
         <p role="alert" className="rounded-lg bg-critical-soft px-3 py-2 text-sm text-critical-ink">
@@ -143,11 +170,19 @@ export default function Machines() {
                 type="button"
                 onClick={() => setFilter(f)}
                 aria-pressed={on}
-                className={`inline-flex min-h-11 items-center rounded-full border px-3.5 text-sm font-medium transition-colors md:min-h-9 ${
+                // `gap` is what separates the word from its count: a flex box drops a plain space
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full border pl-3.5 pr-1.5 text-sm font-medium transition-colors md:min-h-9 ${
                   on ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-muted hover:text-ink'
                 }`}
               >
-                {f === 'all' ? 'All' : STATUS[f].label} <span className="tabular-nums opacity-70">{n}</span>
+                {f === 'all' ? 'All' : STATUS[f].label}
+                <span
+                  className={`inline-grid h-[22px] min-w-[22px] place-items-center rounded-full px-1.5 text-xs tabular-nums ${
+                    on ? 'bg-white/20 text-white' : 'bg-stone-100 text-stone-600'
+                  }`}
+                >
+                  {n}
+                </span>
               </button>
             )
           })}

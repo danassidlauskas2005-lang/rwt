@@ -49,7 +49,7 @@ export default function Repairs() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Repairs</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Repair log</h1>
           <p className="mt-1 text-sm text-muted">Every repair and its root cause.</p>
         </div>
         <div className="no-print flex gap-2">

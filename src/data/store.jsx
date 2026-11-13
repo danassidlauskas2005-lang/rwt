@@ -244,6 +244,39 @@ export function DataProvider({ children }) {
     return m
   }
 
+  // Permanently deletes a machine. Returns { ok: true } or { ok: false, message }; the caller shows the
+  // message, so nothing is toasted here. `beforePurge` runs once the database has confirmed the delete
+  // and just before the machine leaves local state, so the caller can leave the machine's page
+  // without a flash of "Machine not found".
+  const removeMachine = async (id, { beforePurge } = {}) => {
+    const { data, error } = await supabase.from('devices').delete().eq('id', id).select('id')
+    if (error) {
+      console.error(error)
+      await reload()
+      return {
+        ok: false,
+        message:
+          error.code === '23503'
+            ? 'The database still has records linked to this machine and would not delete them. Whoever manages Supabase needs to turn on cascading deletes.'
+            : `Could not remove it: ${error.message}`,
+      }
+    }
+    // Supabase does not call a delete that touches no rows an error. It usually means the delete
+    // permission (row level security) is missing, so say so instead of pretending it worked.
+    if (!data?.length) {
+      await reload()
+      return {
+        ok: false,
+        message: 'The database did not delete it. It may already be gone, or deleting machines may not be allowed for your account.',
+      }
+    }
+    beforePurge?.()
+    setMachines((ms) => ms.filter((m) => m.id !== id))
+    setAlerts((as) => as.filter((a) => a.machineId !== id))
+    setRepairs((rs) => rs.filter((r) => r.machineId !== id))
+    return { ok: true }
+  }
+
   // One click fills a fresh account with the demo plant (machines, open alerts, repair history)
   const loadDemo = async () => {
     const { data: devs, error } = await supabase
@@ -501,6 +534,7 @@ export function DataProvider({ children }) {
       machineById: (id) => machines.find((m) => m.id === id),
       alertById: (id) => alerts.find((a) => a.id === id),
       addMachine,
+      removeMachine,
       loadDemo,
       simulateFault,
       reportProblem,

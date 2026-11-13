@@ -10,6 +10,7 @@ const ITEM =
 
 // What the "About" menu holds. Add a row here to add a link.
 const ABOUT = [
+  { label: 'How it works', to: '/how-it-works' },
   { label: 'Founder', to: '/founder' },
   { label: 'How we built it', to: '/method' },
 ]
@@ -27,10 +28,10 @@ function AboutItem({ item, onPick }) {
 }
 
 /**
- * Landing-page navigation: two anchors, an About menu (founder + method), and the demo button.
- * On phones the links fold into a menu; the demo button stays in the bar.
+ * Landing-page navigation: a link to The product page and an About menu (How it works, Founder,
+ * How we built it). On phones everything folds into a single menu.
  */
-export default function LandingNav({ buttonClass }) {
+export default function LandingNav() {
   const [about, setAbout] = useState(false)
   const [mobile, setMobile] = useState(false)
   const aboutRef = useRef(null)
@@ -69,12 +70,9 @@ export default function LandingNav({ buttonClass }) {
 
       <div className="flex items-center gap-6 text-sm">
         {/* Wide screens */}
-        <a href="#how" className={`${LINK} hidden sm:inline-flex`}>
-          How it works
-        </a>
-        <a href="#product" className={`${LINK} hidden sm:inline-flex`}>
+        <Link to="/product" className={`${LINK} hidden sm:inline-flex`}>
           The product
-        </a>
+        </Link>
 
         <div ref={aboutRef} className="relative hidden sm:block">
           <button
@@ -102,10 +100,6 @@ export default function LandingNav({ buttonClass }) {
           )}
         </div>
 
-        <Link to="/login" className={`${buttonClass} min-h-11 whitespace-nowrap sm:min-h-0`}>
-          Open the demo
-        </Link>
-
         {/* Phones: the links fold into a menu */}
         <div ref={mobileRef} className="-mr-3 sm:hidden">
           <button
@@ -123,12 +117,9 @@ export default function LandingNav({ buttonClass }) {
               id="landing-menu"
               className="absolute inset-x-6 top-full -mt-2 rounded-xl bg-bone p-1.5 shadow-lg shadow-black/30"
             >
-              <a href="#how" className={ITEM} onClick={close}>
-                How it works
-              </a>
-              <a href="#product" className={ITEM} onClick={close}>
+              <Link to="/product" className={ITEM} onClick={close}>
                 The product
-              </a>
+              </Link>
               {ABOUT.map((item) => (
                 <AboutItem key={item.label} item={item} onPick={close} />
               ))}

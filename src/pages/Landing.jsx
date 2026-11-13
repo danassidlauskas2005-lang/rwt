@@ -1,16 +1,14 @@
-import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { MotionConfig, motion, useScroll, useSpring } from 'motion/react'
-import { BellRing, ClipboardCheck, FileDown, Paperclip, Radio, Smartphone, Sprout, Timer } from 'lucide-react'
+import { MotionConfig, motion } from 'motion/react'
+import { ClipboardCheck, Paperclip, Timer } from 'lucide-react'
 import Wordmark from '../components/brand/Wordmark'
 import LandingNav from '../components/brand/LandingNav'
+import HowItWorksSteps from '../components/brand/HowItWorksSteps'
 import SiteFooter from '../components/brand/SiteFooter'
 import { ContactSection } from '../components/brand/ContactForm'
 import HeroMachine from '../components/brand/HeroMachine'
 import RootLines from '../components/brand/RootLines'
-import Figure from '../components/brand/Figure'
-import MachineCard from '../components/app/MachineCard'
-import { StatusPill } from '../components/ui/Status'
+import { Audiences, PRODUCT_INTRO, ProductPreview } from '../components/brand/ProductShowcase'
 import { useData } from '../data/store'
 
 const fadeUp = {
@@ -39,21 +37,9 @@ const BTN_BASE =
   'inline-flex items-center justify-center rounded-[10px] bg-clay-deep font-semibold text-bone transition duration-200 hover:brightness-110 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay'
 
 const HERO_BTN = `${BTN_BASE} px-6 py-3`
-const NAV_BTN = `${BTN_BASE} px-4 py-2 text-sm`
 
-// Each step pairs with a Hairline isometric figure (DESIGN.md §9)
-const STEPS = [
-  { Icon: Paperclip, title: 'Clip on', figure: 'Router', text: 'A small sensor clips onto a pump, motor or gearbox and starts sending. No wiring, no downtime to install.' },
-  { Icon: Radio, title: 'Listen', figure: 'Terrain', text: 'It streams vibration and temperature around the clock, learning what “normal” looks like for that machine.' },
-  { Icon: BellRing, title: 'Alert', figure: 'Relay', text: 'When readings drift past a worrying level, Rwt raises a warning and routes it to the right engineer.' },
-  { Icon: Sprout, title: 'Repair & learn', figure: 'Settle', text: 'The engineer logs what they found and the root cause. Every repair makes the next warning smarter.' },
-]
-
+// The four steps and their timeline are shared with the /how-it-works page
 function HowItWorks() {
-  const ref = useRef(null)
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 75%', 'end 60%'] })
-  const grow = useSpring(scrollYProgress, { stiffness: 80, damping: 20 })
-
   return (
     <section id="how" className="bg-sand px-6 py-20 sm:py-28">
       <div className="mx-auto max-w-5xl">
@@ -64,29 +50,7 @@ function HowItWorks() {
           From symptom to root cause.
         </motion.h2>
 
-        <div ref={ref} className="relative mt-14 pl-12 sm:pl-16">
-          {/* The growing root */}
-          <div className="absolute bottom-2 left-[19px] top-2 w-0.5 bg-soil/15 sm:left-[23px]" />
-          <motion.div
-            style={{ scaleY: grow }}
-            className="absolute bottom-2 left-[19px] top-2 w-0.5 origin-top bg-gradient-to-b from-clay to-moss sm:left-[23px]"
-          />
-          <ol className="space-y-14">
-            {STEPS.map(({ Icon, title, text, figure }, i) => (
-              <motion.li key={title} {...fadeUp} className="relative grid items-center gap-6 md:grid-cols-[1fr_280px]">
-                <span className="absolute -left-12 top-0 grid size-10 place-items-center rounded-full border-2 border-sand bg-soil text-bone sm:-left-16 sm:size-12">
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                <div>
-                  <span className="text-sm font-semibold text-moss">0{i + 1}</span>
-                  <h3 className="font-display text-2xl font-semibold text-bark sm:text-3xl">{title}</h3>
-                  <p className="mt-2 max-w-xl text-lg leading-relaxed text-soil/80">{text}</p>
-                </div>
-                <Figure name={figure} surface="sand" play label={`${title}: illustration`} className="w-full max-w-[280px]" />
-              </motion.li>
-            ))}
-          </ol>
-        </div>
+        <HowItWorksSteps />
       </div>
     </section>
   )
@@ -99,7 +63,6 @@ export default function Landing() {
     machines.find((m) => m.status === 'critical') ??
     machines.find((m) => m.status === 'warning' || m.status === 'repair') ??
     machines[0]
-  const peek = machines.slice(0, 3)
 
   return (
     <MotionConfig reducedMotion="user">
@@ -107,7 +70,7 @@ export default function Landing() {
         {/* Hero */}
         {/* No overflow-hidden: the hero machine's roots hang below the hero into the next section */}
         <header className="grain relative bg-bark text-bone">
-          <LandingNav buttonClass={NAV_BTN} />
+          <LandingNav />
 
           <div className="relative mx-auto grid max-w-6xl items-end gap-4 px-6 pt-10 lg:grid-cols-2 lg:gap-10 lg:pt-14">
             <div className="relative z-10 pb-4 lg:pb-32">
@@ -168,62 +131,22 @@ export default function Landing() {
         <SectionWave from="text-sand" to="bg-bone" />
 
         {/* Product peek — the real app components */}
-        <section id="product" className="scroll-mt-6 px-6 py-16 sm:py-24">
+        <section className="px-6 py-16 sm:py-24">
           <div className="mx-auto max-w-6xl">
             <motion.div {...fadeUp} className="max-w-2xl">
-              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-clay-ink">The dashboard</p>
-              <h2 className="mt-3 font-display text-4xl font-semibold sm:text-5xl">Calm until it matters.</h2>
-              <p className="mt-4 text-lg leading-relaxed text-soil/75">
-                Healthy machines stay quiet. Problems are impossible to miss, with the number, the unit and what to
-                do next.
-              </p>
+              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-clay-ink">{PRODUCT_INTRO.kicker}</p>
+              <h2 className="mt-3 font-display text-4xl font-semibold sm:text-5xl">{PRODUCT_INTRO.title}</h2>
+              <p className="mt-4 text-lg leading-relaxed text-soil/75">{PRODUCT_INTRO.body}</p>
             </motion.div>
-            <motion.div
-              {...fadeUp}
-              className="mt-12 rounded-3xl border border-soil/10 bg-bg p-4 shadow-2xl shadow-soil/10 sm:p-8"
-            >
-              <div className="mb-5 flex flex-wrap items-center gap-2">
-                <StatusPill status="healthy" /> <StatusPill status="warning" /> <StatusPill status="critical" />
-                <StatusPill status="repair" />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {peek.map((m) => (
-                  <MachineCard key={m.id} machine={m} live />
-                ))}
-              </div>
-            </motion.div>
+            <div className="mt-12">
+              <ProductPreview />
+            </div>
           </div>
         </section>
 
         {/* Audiences */}
         <section className="px-6 pb-20 sm:pb-28">
-          <div className="mx-auto grid max-w-6xl gap-6 md:grid-cols-2">
-            {[
-              {
-                Icon: Smartphone,
-                who: 'For engineers',
-                points: ['Know which machine needs you, and why', 'Log a repair one-handed on your phone', 'See the full history before you arrive'],
-              },
-              {
-                Icon: FileDown,
-                who: 'For clients',
-                points: ['Every machine’s health on one screen', 'Clear, exportable repair reports', 'Spot repeat root causes across the site'],
-              },
-            ].map(({ Icon, who, points }) => (
-              <motion.div key={who} {...fadeUp} className="rounded-3xl bg-sand p-8 sm:p-10">
-                <Icon className="size-7 text-clay" aria-hidden />
-                <h3 className="mt-4 font-display text-3xl font-semibold">{who}</h3>
-                <ul className="mt-5 space-y-3 text-lg text-soil/80">
-                  {points.map((p) => (
-                    <li key={p} className="flex gap-3">
-                      <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-moss" />
-                      {p}
-                    </li>
-                  ))}
-                </ul>
-              </motion.div>
-            ))}
-          </div>
+          <Audiences />
         </section>
 
         {/* Contact: a short, adaptive form instead of an email address (src/content/contact.js) */}

@@ -6,6 +6,7 @@ import { Card, CardHeader, EmptyState, KpiCard } from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import AlertRow from '../../components/app/AlertRow'
 import MachineCard from '../../components/app/MachineCard'
+import PartsOverview from '../../components/app/PartsOverview'
 import WhyNote from '../../components/app/WhyNote'
 import { OUTCOMES } from '../../data/mock'
 import { timeAgo } from '../../lib/format'
@@ -71,6 +72,9 @@ export default function Dashboard() {
           <KpiCard label="Open repairs" value={count('repair')} Icon={Wrench} tone="repair" />
         </div>
       </div>
+
+      {/* Every part with a sensor, quiet ones too: what each is doing and how far it has moved in 24 h */}
+      <PartsOverview machines={sorted} repairs={repairs} />
 
       <WhyNote id="alerts" method="alerting" />
       <Card>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, MapPin, MessageSquareWarning, Wrench, X } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, MapPin, MessageSquareWarning, Trash2, Wrench, X } from 'lucide-react'
 import { useData } from '../../data/store'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { STATUS, StatusPill } from '../../components/ui/Status'
@@ -9,6 +9,7 @@ import ReadingChart from '../../components/app/ReadingChart'
 import WhyNote from '../../components/app/WhyNote'
 import AiAssistant from '../../components/app/AiAssistant'
 import SensorModules from '../../components/app/SensorModules'
+import RemoveMachineDialog from '../../components/app/RemoveMachineDialog'
 import { OUTCOMES } from '../../data/mock'
 import { alertMessage, fmtDate, fmtTime, sensorState, timeAgo } from '../../lib/format'
 
@@ -35,7 +36,7 @@ function RepairBanner({ machine, repaired, onClose }) {
           {repaired.rootCause} · {repaired.minutes} min · {OUTCOMES[repaired.outcome]}
         </p>
         <Link to="/app/repairs" className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 md:min-h-9">
-          View in repairs
+          View in the repair log
         </Link>
       </div>
       <button
@@ -113,8 +114,10 @@ function ReportProblem({ machine, onDone }) {
 
 export default function MachineDetail() {
   const { id } = useParams()
-  const { machineById, alerts, repairs, loading } = useData()
+  const { machineById, alerts, repairs, loading, removeMachine } = useData()
+  const navigate = useNavigate()
   const machine = machineById(id)
+  const [removing, setRemoving] = useState(false)
   const [sensorKey, setSensorKey] = useState(machine?.sensors[0]?.key)
   // Set by the repair form when it sends you here after "Mark resolved"
   const repaired = useLocation().state?.repaired
@@ -138,6 +141,13 @@ export default function MachineDetail() {
   const assigned = myAlerts.find((a) => a.state === 'assigned')
   const activeAlerts = myAlerts.filter((a) => a.state !== 'resolved').sort((x, y) => y.createdAt - x.createdAt)
   const aiAlert = activeAlerts.find((a) => a.id === params.get('alert')) ?? activeAlerts[0]
+
+  // What goes with the machine if it is removed, for the confirm question
+  const removeCounts = {
+    alerts: myAlerts.length,
+    repairs: repairs.filter((r) => r.machineId === id).length,
+    sensorModules: machine.sensorNodes?.length ?? 0,
+  }
 
   const timeline = [
     ...myAlerts.map((a) => ({ kind: 'alert', t: a.createdAt, a })),
@@ -163,6 +173,13 @@ export default function MachineDetail() {
             {machine.sensorMode === 'none' && ' · No sensor module'}
             {machine.sensorMode === 'simulated' && ' · Sample data'}
           </p>
+          <button
+            type="button"
+            onClick={() => setRemoving(true)}
+            className="-ml-2 mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-critical-ink transition-[color,background-color,scale] hover:bg-critical-soft active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-critical md:min-h-10"
+          >
+            <Trash2 className="size-4" aria-hidden /> Remove machine
+          </button>
         </div>
         <div className="flex flex-wrap gap-2">
           {!reporting && (
@@ -287,6 +304,17 @@ export default function MachineDetail() {
           <p className="px-5 py-8 text-center text-sm text-muted">No alerts or repairs yet.</p>
         )}
       </Card>
+
+      <RemoveMachineDialog
+        open={removing}
+        machine={machine}
+        counts={removeCounts}
+        onClose={() => setRemoving(false)}
+        onConfirm={() =>
+          // Leave for the list as soon as the database confirms; the list shows a "removed" note
+          removeMachine(id, { beforePurge: () => navigate('/app/machines', { state: { removed: machine.name } }) })
+        }
+      />
     </div>
   )
 }

@@ -51,19 +51,21 @@ export default function ContactForm() {
   const nameRef = useRef(null)
   const reachRef = useRef(null)
   const headRef = useRef(null)
-  const firstRender = useRef(true)
+  // The stage we last moved focus for. Starts as the current stage, so mounting never steals focus.
+  const focusedStage = useRef(`${step}|${done ? 'done' : ''}`)
 
   const path = useMemo(() => pathFor(a), [a])
   const index = Math.max(0, path.indexOf(step))
   const last = step === 'you'
 
   // Move focus to the new question so keyboard and screen reader users land on it.
-  // Skipped on first render so the page does not jump to the form when it loads.
+  // Only when the stage really changed: comparing against the last stage (not a "first render" flag)
+  // keeps the page from jumping down to the form when it loads, including under React's dev
+  // StrictMode, which runs every effect twice.
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false
-      return
-    }
+    const stage = `${step}|${done ? 'done' : ''}`
+    if (focusedStage.current === stage) return
+    focusedStage.current = stage
     headRef.current?.focus()
   }, [step, done])
 
