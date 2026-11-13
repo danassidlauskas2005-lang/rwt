@@ -100,6 +100,7 @@ export function runMaybeBackground<T>(work: Promise<T>, wait: boolean): Promise<
 
 export interface FirecrawlWebResult {
   url: string;
+  category?: string;
   title?: string;
   description?: string;
   markdown?: string | null;
@@ -112,6 +113,7 @@ export async function firecrawlSearch(opts: {
   markdown?: boolean;
   country?: string;
   location?: string;
+  categories?: string[];
 }): Promise<FirecrawlWebResult[]> {
   const key = Deno.env.get("FIRECRAWL_API_KEY");
   if (!key) throw new Error("FIRECRAWL_API_KEY secret is not set");
@@ -125,6 +127,7 @@ export async function firecrawlSearch(opts: {
   if (opts.markdown) body.scrapeOptions = { formats: [{ type: "markdown" }], onlyMainContent: true };
   if (opts.country) body.country = opts.country;
   if (opts.location) body.location = opts.location;
+  if (opts.categories?.length) body.categories = opts.categories;
   const res = await fetch("https://api.firecrawl.dev/v2/search", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -183,6 +186,18 @@ export async function claudeJSON<T>(opts: {
 }
 
 // ---------- Text + embeddings ----------
+
+/** Strip images, turn [text](url) into text, drop empty link lines. Keeps the readable words. */
+export function cleanMarkdown(md: string): string {
+  return md
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .split("\n").map((l) => l.trim()).filter((l) => l && !/^[-*#>|\s]*$/.test(l)).join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 export function chunkText(text: string, size = 1200, overlap = 150): string[] {
   const clean = text.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();

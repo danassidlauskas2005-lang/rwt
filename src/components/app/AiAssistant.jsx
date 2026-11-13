@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Check, ExternalLink, Loader2, Send, ShieldAlert, ShoppingCart, Sparkles, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, ExternalLink, Loader2, RefreshCw, Send, ShieldAlert, ShoppingCart, Sparkles, X } from 'lucide-react'
 import { useIssueAI } from '../../data/ai'
 import { Card, CardHeader } from '../ui/Card'
 import Button from '../ui/Button'
@@ -55,21 +55,96 @@ function Markdown({ text }) {
   )
 }
 
-function DocsBadge({ docs }) {
-  const map = {
+const hostOf = (u) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+/** Manuals the AI can read for this model: clickable list + "Search again" */
+function Manuals({ docs, onRescan }) {
+  const [open, setOpen] = useState(false)
+  const busy = docs.status === 'scraping' || docs.status === 'queued'
+  const label = {
     done: docs.count ? `${docs.count} manual${docs.count === 1 ? '' : 's'} found` : 'No manuals found',
     scraping: 'Looking up manuals…',
     queued: 'Looking up manuals…',
-    failed: 'No manuals found',
+    failed: docs.count ? `${docs.count} manual${docs.count === 1 ? '' : 's'} found` : 'No manuals found',
     none: 'Manuals not looked up yet',
     no_model: 'Add brand + model to use manuals',
-  }
-  const busy = docs.status === 'scraping' || docs.status === 'queued'
+  }[docs.status] ?? 'Manuals not looked up yet'
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">
-      {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <BookOpen className="size-3.5" aria-hidden />}
-      {map[docs.status] ?? map.none}
-    </span>
+    <div className="rounded-lg border border-line">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm"
+      >
+        <span className="inline-flex items-center gap-2 font-medium">
+          {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <BookOpen className="size-4" aria-hidden />}
+          {label}
+        </span>
+        <ChevronDown className={`size-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-line px-4 py-3">
+          {docs.list?.length ? (
+            <ul className="space-y-2">
+              {docs.list.map((d) => (
+                <li key={d.id} className="text-sm">
+                  {d.source_url ? (
+                    <a href={d.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
+                      {d.title || 'Manual'} <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                    </a>
+                  ) : (
+                    <span className="font-medium">{d.title || 'Manual'}</span>
+                  )}
+                  <span className="ml-2 text-xs text-muted">{hostOf(d.source_url)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">
+              {docs.status === 'no_model'
+                ? 'Give this machine a brand and model so the manuals can be found.'
+                : 'No manual for this model was found yet. The AI answers from general engineering knowledge.'}
+            </p>
+          )}
+          {docs.status !== 'no_model' && (
+            <Button size="sm" variant="secondary" onClick={onRescan} disabled={busy}>
+              <RefreshCw className={`size-4 ${busy ? 'animate-spin' : ''}`} aria-hidden /> {busy ? 'Searching…' : 'Search manuals again'}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Which manuals an answer is based on */
+function Sources({ sources }) {
+  if (!sources?.length) return <p className="mt-2 text-xs text-muted">Based on general engineering knowledge, not a manual.</p>
+  return (
+    <div className="mt-2 border-t border-stone-200 pt-2">
+      <p className="text-xs font-semibold text-muted">Sources</p>
+      <ul className="mt-1 space-y-0.5">
+        {sources.map((x) => (
+          <li key={x.n} className="text-xs">
+            <span className="text-muted">[doc {x.n}] </span>
+            {x.url ? (
+              <a href={x.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
+                {x.title}
+              </a>
+            ) : (
+              x.title
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -128,6 +203,7 @@ function Chat({ messages, thinking }) {
         ) : (
           <li key={m.id} className="max-w-[90%] rounded-2xl rounded-bl-md bg-stone-100 px-4 py-3 text-ink">
             <Markdown text={m.content} />
+            {m.structured && 'sources_used' in m.structured && <Sources sources={m.structured.sources} />}
             <p className="mt-2 text-xs text-muted">{timeAgo(new Date(m.created_at).getTime())}</p>
           </li>
         ),
@@ -289,9 +365,9 @@ export default function AiAssistant({ alert, machine }) {
       <CardHeader
         title="AI repair assistant"
         subtitle={alert.title || 'Current alert'}
-        action={<DocsBadge docs={ai.docs} />}
       />
       <div className="space-y-6 p-5">
+        <Manuals docs={ai.docs} onRescan={ai.rescanDocs} />
         {!ai.loaded ? (
           <p className="text-sm text-muted">Loading…</p>
         ) : !started ? (

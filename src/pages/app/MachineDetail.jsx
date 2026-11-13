@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, MapPin, MessageSquareWarning, Wrench, X } from 'lucide-react'
-import { useData } from '../../data/store'
+import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, MapPin, MessageSquareWarning, WifiOff, Wrench, X } from 'lucide-react'
+import { sensorOffline, useData, useNow } from '../../data/store'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { STATUS, StatusPill } from '../../components/ui/Status'
 import Button from '../../components/ui/Button'
@@ -122,6 +122,7 @@ export default function MachineDetail() {
   // ?alert=<id> picks which open alert the AI assistant works on (default: the newest)
   const [params, setParams] = useSearchParams()
   const [reporting, setReporting] = useState(false)
+  const now = useNow(30000)
 
   if (!machine && loading) return <p className="py-20 text-center text-sm text-muted">Loading…</p>
   if (!machine) {
@@ -163,6 +164,11 @@ export default function MachineDetail() {
             {machine.sensorMode === 'none' && ' · No sensor module'}
             {machine.sensorMode === 'simulated' && ' · Sample data'}
           </p>
+          {sensorOffline(machine, now) && (
+            <p role="status" className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-offline-ink">
+              <WifiOff className="size-3.5" aria-hidden /> Sensor offline · last reading {timeAgo(machine.lastSeen)}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {!reporting && (
@@ -238,13 +244,22 @@ export default function MachineDetail() {
               <p className="mt-1 text-xs text-muted">
                 Normal up to {s.normalMax} {s.unit} · critical above {s.warnMax} {s.unit}
               </p>
+              {s.live && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                  <span className={`size-2 rounded-full ${sensorOffline(machine, now) ? 'bg-stone-400' : 'bg-healthy'}`} aria-hidden />
+                  {sensorOffline(machine, now) ? 'Offline' : 'Live'} · last reading {timeAgo(machine.lastSeen)}
+                </p>
+              )}
             </button>
           )
         })}
       </div>
 
       <Card>
-        <CardHeader title={`${sensor.label} — last 24 hours`} subtitle="Green = normal · amber = warning · dashed red = critical" />
+        <CardHeader
+          title={`${sensor.label} — last 24 hours`}
+          subtitle={`Green = normal (up to ${sensor.normalMax} ${sensor.unit}) · amber = warning · dashed red = critical (${sensor.warnMax} ${sensor.unit})${sensor.live ? ' · live' : ''}`}
+        />
         <div className="p-3 sm:p-5">
           <WhyNote id="chart" method="detection" className="mb-4" />
           <ReadingChart sensor={sensor} />
