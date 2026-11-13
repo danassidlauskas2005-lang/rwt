@@ -13,7 +13,7 @@ import { timeAgo } from '../../lib/format'
 const ORDER = { critical: 0, repair: 1, warning: 2, offline: 3, healthy: 4 }
 
 export default function Dashboard() {
-  const { machines, alerts, repairs, machineById, simulateFault } = useData()
+  const { machines, alerts, repairs, machineById, simulateFault, loading, loadDemo } = useData()
 
   const count = (s) => machines.filter((m) => m.status === s).length
   const active = alerts
@@ -31,12 +31,30 @@ export default function Dashboard() {
       .slice(0, 3)
   }, [repairs])
 
+  if (!loading && machines.length === 0) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Dashboard</h1>
+        <Card>
+          <EmptyState Icon={Cpu} title="No machines yet.">
+            <span className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button to="/app/machines">Add a machine</Button>
+              <Button variant="secondary" onClick={loadDemo}>
+                Load demo plant
+              </Button>
+            </span>
+          </EmptyState>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Dashboard</h1>
-          <p className="mt-1 text-sm text-muted">Last 24 hours · sample data</p>
+          <p className="mt-1 text-sm text-muted">Last 24 hours</p>
         </div>
         <Button variant="secondary" size="sm" onClick={simulateFault} title="Demo only: pushes a fault reading">
           <FlaskConical className="size-4" aria-hidden /> Simulate fault

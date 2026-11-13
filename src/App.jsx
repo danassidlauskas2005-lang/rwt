@@ -6,6 +6,7 @@ import Method from './pages/Method'
 import Founder from './pages/Founder'
 import Legal from './pages/Legal'
 import AppShell from './components/app/AppShell'
+import { RequireAuth } from './data/auth'
 import Dashboard from './pages/app/Dashboard'
 import Machines from './pages/app/Machines'
 import MachineDetail from './pages/app/MachineDetail'
@@ -21,7 +22,14 @@ export default function App() {
       <Route path="/founder" element={<Founder />} />
       <Route path="/legal" element={<Legal />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/app" element={<AppShell />}>
+      <Route
+        path="/app"
+        element={
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
+        }
+      >
         <Route index element={<Dashboard />} />
         <Route path="machines" element={<Machines />} />
         <Route path="machines/:id" element={<MachineDetail />} />

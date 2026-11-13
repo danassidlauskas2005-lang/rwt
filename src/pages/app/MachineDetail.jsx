@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, MapPin, Wrench, X } from 'lucide-react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, ArrowLeft, BellRing, CheckCircle2, MapPin, MessageSquareWarning, Wrench, X } from 'lucide-react'
 import { useData } from '../../data/store'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { STATUS, StatusPill } from '../../components/ui/Status'
 import Button from '../../components/ui/Button'
 import ReadingChart from '../../components/app/ReadingChart'
 import WhyNote from '../../components/app/WhyNote'
+import AiAssistant from '../../components/app/AiAssistant'
+import SensorModules from '../../components/app/SensorModules'
 import { OUTCOMES } from '../../data/mock'
 import { alertMessage, fmtDate, fmtTime, sensorState, timeAgo } from '../../lib/format'
 
@@ -48,15 +50,80 @@ function RepairBanner({ machine, repaired, onClose }) {
   )
 }
 
+// Report a problem by hand: works for any machine, with or without sensors
+function ReportProblem({ machine, onDone }) {
+  const { reportProblem } = useData()
+  const [form, setForm] = useState({ title: '', description: '', severity: 'medium' })
+  const [busy, setBusy] = useState(false)
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }))
+  const ok = form.title.trim() && form.description.trim()
+  const submit = async (e) => {
+    e.preventDefault()
+    if (!ok) return
+    setBusy(true)
+    const a = await reportProblem(machine.id, { title: form.title.trim(), description: form.description.trim(), severity: form.severity })
+    setBusy(false)
+    if (a) onDone(a)
+  }
+  const input =
+    'mt-1.5 w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft'
+  const chip = (on) =>
+    `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium ${
+      on ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:border-stone-300'
+    }`
+  return (
+    <Card>
+      <form onSubmit={submit} className="space-y-4 p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Report a problem</h2>
+          <button type="button" onClick={() => onDone(null)} aria-label="Close" className="grid size-10 place-items-center rounded-lg text-muted hover:bg-stone-100">
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+        <label className="block text-sm font-semibold">
+          What is wrong? *
+          <input value={form.title} onChange={set('title')} placeholder="e.g. Engine overheats after 20 minutes" className={input} />
+        </label>
+        <label className="block text-sm font-semibold">
+          Details *
+          <textarea rows={3} value={form.description} onChange={set('description')} placeholder="When does it happen, sounds, warning lights, what you already checked" className={input} />
+        </label>
+        <fieldset>
+          <legend className="text-sm font-semibold">How urgent?</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[
+              ['low', 'Low'],
+              ['medium', 'Medium'],
+              ['high', 'High'],
+              ['critical', 'Critical'],
+            ].map(([k, l]) => (
+              <button key={k} type="button" className={chip(form.severity === k)} aria-pressed={form.severity === k} onClick={() => set('severity')(k)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <Button type="submit" disabled={!ok || busy}>
+          {busy ? 'Saving…' : 'Report and ask AI'}
+        </Button>
+      </form>
+    </Card>
+  )
+}
+
 export default function MachineDetail() {
   const { id } = useParams()
-  const { machineById, alerts, repairs } = useData()
+  const { machineById, alerts, repairs, loading } = useData()
   const machine = machineById(id)
-  const [sensorKey, setSensorKey] = useState(machine?.sensors[0].key)
+  const [sensorKey, setSensorKey] = useState(machine?.sensors[0]?.key)
   // Set by the repair form when it sends you here after "Mark resolved"
   const repaired = useLocation().state?.repaired
   const [bannerOpen, setBannerOpen] = useState(true)
+  // ?alert=<id> picks which open alert the AI assistant works on (default: the newest)
+  const [params, setParams] = useSearchParams()
+  const [reporting, setReporting] = useState(false)
 
+  if (!machine && loading) return <p className="py-20 text-center text-sm text-muted">Loading…</p>
   if (!machine) {
     return (
       <div className="py-20 text-center">
@@ -66,9 +133,11 @@ export default function MachineDetail() {
     )
   }
 
-  const sensor = machine.sensors.find((s) => s.key === sensorKey) ?? machine.sensors[0]
+  const sensor = machine.sensors.find((s) => s.key === sensorKey) ?? machine.sensors[0] ?? null
   const myAlerts = alerts.filter((a) => a.machineId === id)
   const assigned = myAlerts.find((a) => a.state === 'assigned')
+  const activeAlerts = myAlerts.filter((a) => a.state !== 'resolved').sort((x, y) => y.createdAt - x.createdAt)
+  const aiAlert = activeAlerts.find((a) => a.id === params.get('alert')) ?? activeAlerts[0]
 
   const timeline = [
     ...myAlerts.map((a) => ({ kind: 'alert', t: a.createdAt, a })),
@@ -91,15 +160,59 @@ export default function MachineDetail() {
           </div>
           <p className="mt-1 flex items-center gap-1 text-sm text-muted">
             {machine.type} · <MapPin className="size-3.5" aria-hidden /> {machine.location}
+            {machine.sensorMode === 'none' && ' · No sensor module'}
+            {machine.sensorMode === 'simulated' && ' · Sample data'}
           </p>
         </div>
-        {assigned && (
-          <Button to={`/app/alerts/${assigned.id}/repair`} size="lg">
-            <Wrench className="size-4" aria-hidden /> Log repair
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {!reporting && (
+            <Button variant={assigned ? 'secondary' : 'primary'} size="lg" onClick={() => setReporting(true)}>
+              <MessageSquareWarning className="size-4" aria-hidden /> Report a problem
+            </Button>
+          )}
+          {assigned && (
+            <Button to={`/app/alerts/${assigned.id}/repair`} size="lg">
+              <Wrench className="size-4" aria-hidden /> Log repair
+            </Button>
+          )}
+        </div>
       </div>
 
+      {reporting && (
+        <ReportProblem
+          machine={machine}
+          onDone={(a) => {
+            setReporting(false)
+            if (a) setParams({ alert: a.id }, { replace: true })
+          }}
+        />
+      )}
+
+      {aiAlert && (
+        <div className="space-y-3">
+          {activeAlerts.length > 1 && (
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Open alerts">
+              {activeAlerts.map((a) => (
+                <button
+                  key={a.id}
+                  role="tab"
+                  aria-selected={a.id === aiAlert.id}
+                  onClick={() => setParams({ alert: a.id }, { replace: true })}
+                  className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium ${
+                    a.id === aiAlert.id ? 'border-brand bg-brand text-white' : 'border-line bg-surface hover:border-stone-300'
+                  }`}
+                >
+                  {a.title || 'Alert'} · {timeAgo(a.createdAt)}
+                </button>
+              ))}
+            </div>
+          )}
+          <AiAssistant key={aiAlert.id} alert={aiAlert} machine={machine} />
+        </div>
+      )}
+
+      {sensor && (
+        <>
       {/* Sensor tiles double as chart tabs */}
       <div className="grid gap-4 sm:grid-cols-2" role="tablist" aria-label="Sensors">
         {machine.sensors.map((s) => {
@@ -137,6 +250,10 @@ export default function MachineDetail() {
           <ReadingChart sensor={sensor} />
         </div>
       </Card>
+        </>
+      )}
+
+      <SensorModules machine={machine} />
 
       <Card>
         <CardHeader title="History" subtitle="Alerts and repairs for this machine" />
