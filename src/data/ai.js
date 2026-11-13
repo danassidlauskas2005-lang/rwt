@@ -26,7 +26,7 @@ export function useIssueAI(issueId, deviceId) {
   const [recs, setRecs] = useState([])
   const [parts, setParts] = useState([])
   const [offers, setOffers] = useState([])
-  const [docs, setDocs] = useState({ status: 'none', count: 0 })
+  const [docs, setDocs] = useState({ status: 'none', count: 0, list: [] })
   const [loaded, setLoaded] = useState(false)
   const [sending, setSending] = useState(false)
   const [searching, setSearching] = useState(false)
@@ -51,9 +51,13 @@ export function useIssueAI(issueId, deviceId) {
     } else setOffers([])
     const modelId = d.data?.device_model_id
     if (modelId) {
-      const { count } = await supabase.from('device_docs').select('id', { count: 'exact', head: true }).eq('device_model_id', modelId)
-      setDocs({ status: d.data.device_models?.docs_status ?? 'none', count: count ?? 0 })
-    } else setDocs({ status: 'no_model', count: 0 })
+      const { data: list } = await supabase
+        .from('device_docs')
+        .select('id, title, source_url, doc_type')
+        .eq('device_model_id', modelId)
+        .order('created_at')
+      setDocs({ status: d.data.device_models?.docs_status ?? 'none', count: list?.length ?? 0, list: list ?? [] })
+    } else setDocs({ status: 'no_model', count: 0, list: [] })
     setLoaded(true)
   }, [issueId, deviceId])
 
@@ -107,6 +111,18 @@ export function useIssueAI(issueId, deviceId) {
     }
   }
 
+  // Look up manuals again (replaces the old ones only if better ones are found)
+  const rescanDocs = async () => {
+    setError('')
+    setDocs((d) => ({ ...d, status: 'scraping' }))
+    try {
+      await invoke('scrape-docs', { device_id: deviceId, force: true })
+    } catch (e) {
+      setError(e.message)
+      load()
+    }
+  }
+
   const setRecStatus = async (id, status) => {
     setRecs((rs) => rs.map((r) => (r.id === id ? { ...r, status } : r)))
     const { error: err } = await supabase.from('recommendations').update({ status }).eq('id', id)
@@ -119,7 +135,7 @@ export function useIssueAI(issueId, deviceId) {
     if (err) setError(err.message)
   }
 
-  return { loaded, messages, recs, parts, offers, docs, thinking, partsBusy, error, ask, findParts, setRecStatus, setPartStatus }
+  return { loaded, messages, recs, parts, offers, docs, thinking, partsBusy, error, ask, findParts, rescanDocs, setRecStatus, setPartStatus }
 }
 
 // Fire-and-forget: look up manuals for a new machine's brand + model

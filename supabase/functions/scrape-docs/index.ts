@@ -5,11 +5,29 @@
 // Progress is visible via realtime on scrape_jobs and device_models.docs_status.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
-  adminClient, chunkText, firecrawlSearch, handle, HttpError, json, loadOwnedDevice,
+  adminClient, chunkText, cleanMarkdown, firecrawlSearch, type FirecrawlWebResult, handle, HttpError, json, loadOwnedDevice,
   readBody, requireUser, runMaybeBackground,
 } from "../_shared/util.ts";
 
 const MAX_DOCS = 4;
+const MIN_CHARS = 1500;
+
+/** Real manual content, not a shop page or a list of links: mentions the model and has real sentences */
+function scoreDoc(r: FirecrawlWebResult, text: string, model: string, brand: string): number {
+  if (text.length < MIN_CHARS) return -1;
+  const lines = text.split("\n");
+  const shortShare = lines.filter((l) => l.length < 40).length / lines.length;
+  if (shortShare > 0.75) return -1; // menus, link lists, index pages
+  const low = text.toLowerCase();
+  const modelKey = model.toLowerCase().replace(/[\s-]+/g, "");
+  const squashed = low.replace(/[\s-]+/g, "");
+  const modelHits = squashed.split(modelKey).length - 1;
+  if (modelHits === 0) return -1;
+  const brandHits = low.split(brand.toLowerCase()).length - 1;
+  const manualWords = (low.match(/\b(maintenance|troubleshoot\w*|warning|caution|replace|inspect|torque|fault|error code|service interval|lubric\w*|filter)\b/g) ?? []).length;
+  const isPdf = r.category === "pdf" || /\.pdf(\?|$)/i.test(r.url);
+  return Math.min(modelHits, 20) * 2 + Math.min(brandHits, 10) + Math.min(manualWords, 40) + (isPdf ? 25 : 0) - shortShare * 20;
+}
 const MAX_CHUNKS_TOTAL = 60;
 const MAX_DOC_CHARS = 120_000;
 
@@ -44,8 +62,8 @@ Deno.serve(handle(async (req) => {
     return json({ status: model.docs_status, device_model_id: model.id, docs: count ?? 0, cached: true });
   }
 
-  const query = `${model.brand} ${model.model} ${model.category ?? ""} user manual service manual maintenance troubleshooting`
-    .replace(/\s+/g, " ").trim();
+  const query = `${model.brand} ${model.model} manual`;
+  const query2 = `${model.brand} ${model.model} ${model.category ?? ""} maintenance troubleshooting service`.replace(/\s+/g, " ").trim();
 
   const { data: job, error: jobErr } = await admin.from("scrape_jobs").insert({
     job_type: "docs", status: "running", device_model_id: model.id, requested_by: user.id,
@@ -56,19 +74,33 @@ Deno.serve(handle(async (req) => {
 
   const work = (async () => {
     try {
-      const results = await firecrawlSearch({ query, limit: MAX_DOCS + 2, markdown: true });
-      const usable = results.filter((r) => (r.markdown ?? "").length > 500).slice(0, MAX_DOCS);
+      // 1) PDFs (real manuals), 2) normal web pages about maintenance/troubleshooting
+      const [pdfs, web] = await Promise.all([
+        firecrawlSearch({ query, limit: 6, markdown: true, categories: ["pdf"] }).catch((e) => { console.error("pdf search", e); return []; }),
+        firecrawlSearch({ query: query2, limit: 6, markdown: true }).catch((e) => { console.error("web search", e); return []; }),
+      ]);
+      const seen = new Set<string>();
+      const usable = [...pdfs, ...web]
+        .filter((r) => r.url && !seen.has(r.url.split("?")[0]) && seen.add(r.url.split("?")[0]))
+        .map((r) => {
+          const text = cleanMarkdown(r.markdown ?? "");
+          return { r, text, score: scoreDoc(r, text, model.model, model.brand) };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MAX_DOCS);
+      console.log("docs", usable.map((u) => [u.score.toFixed(1), u.r.url]));
 
-      if (body.force) {
+      if (body.force && usable.length) {
         await admin.from("device_docs").delete().eq("device_model_id", model.id).eq("source", "firecrawl");
       }
 
       let chunkBudget = MAX_CHUNKS_TOTAL;
       let docsSaved = 0;
       let chunksSaved = 0;
-      for (const r of usable) {
+      for (const { r, text } of usable) {
         const title = (r.title ?? (r.metadata?.title as string) ?? r.url).slice(0, 300);
-        const content = (r.markdown ?? "").slice(0, MAX_DOC_CHARS);
+        const content = text.slice(0, MAX_DOC_CHARS);
         const { data: doc, error } = await admin.from("device_docs").insert({
           device_model_id: model.id, brand: model.brand, model: model.model,
           source: "firecrawl", source_url: r.url, title, doc_type: guessDocType(r.url, title),
