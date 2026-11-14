@@ -12,7 +12,9 @@ import {
   Wrench,
   X,
 } from 'lucide-react'
-import { sensorOffline, useData, useNow } from '../../data/store'
+import { canEmailAlerts, sensorOffline, useData, useNow } from '../../data/store'
+import { useAuth } from '../../data/auth'
+import EmailAlerts from '../../components/app/EmailAlerts'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { STATUS, StatusPill } from '../../components/ui/Status'
 import Button from '../../components/ui/Button'
@@ -137,6 +139,7 @@ export default function MachineDetail() {
   const [params, setParams] = useSearchParams()
   const [reporting, setReporting] = useState(false)
   const now = useNow(30000)
+  const { user } = useAuth()
 
   if (!machine && loading) return <p className="py-20 text-center text-sm text-muted">Loading…</p>
   if (!machine) {
@@ -297,6 +300,8 @@ export default function MachineDetail() {
       )}
 
       <SensorModules machine={machine} />
+
+      {canEmailAlerts(machine, user) && <EmailAlerts machine={machine} />}
 
       <Card>
         <CardHeader title="History" subtitle="Alerts and repairs for this machine" />

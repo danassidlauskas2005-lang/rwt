@@ -32,6 +32,17 @@ export const isSimulated = (n) => n.source_type === 'simulated' || Boolean(n.cap
 export const isGrainSilo = (d) => /silo|grain|sailo|grūd/i.test(`${d.category ?? ''} ${d.name ?? ''}`)
 const SILO_TEMP = { normalMax: 20, warnMax: 30 }
 
+// Email alerts (proof of concept): only grain silos of these accounts. The database enforces the same
+// rule (devices_email_alerts_guard trigger + private.alert_email_allowlist); this only hides the UI.
+export const EMAIL_ALERTS_POC = ['tomaspivoras06@gmail.com']
+export const canEmailAlerts = (machine, user) =>
+  Boolean(
+    machine &&
+      user?.email &&
+      EMAIL_ALERTS_POC.includes(user.email.toLowerCase()) &&
+      isGrainSilo({ category: machine.type, name: machine.name }),
+  )
+
 // A real module counts as offline when it has not reported for 3 min (ESP32 heartbeat is 1 min)
 export const SENSOR_OFFLINE_MS = 3 * 60 * 1000
 export function sensorOffline(machine, now = Date.now()) {
@@ -64,7 +75,7 @@ function sensorsFor(device, status, readings, nodes) {
   return [build('vibration', 'vib_rms'), build('temperature', 'temp_c')].filter(Boolean)
 }
 
-function toMachine(d, readings, nodes = []) {
+function toMachine(d, readings, nodes = [], emails = []) {
   const status = MACHINE_FROM_DB[d.status] ?? 'healthy'
   const type = d.category || [d.brand, d.model].filter(Boolean).join(' ') || 'Machine'
   const sensors = sensorsFor(d, status, readings, nodes)
@@ -84,6 +95,9 @@ function toMachine(d, readings, nodes = []) {
     sensorMode: !nodes.length ? 'none' : simulated ? 'simulated' : sensors.length ? 'live' : 'waiting',
     lastSeen: lastTs ?? (nodes.map((n) => (n.last_seen ? ts(n.last_seen) : 0)).reduce((a, b) => Math.max(a, b), 0) || undefined),
     hasRealData: Boolean(readings?.length),
+    // Email alerts (PoC): on/off + the latest alert e-mails sent for this machine, newest first
+    emailAlerts: Boolean(d.email_alerts),
+    alertEmails: emails,
     // raw rows, kept so a live reading (realtime) can rebuild this machine without a full reload
     _device: d,
     _readings: readings ?? [],
@@ -159,13 +173,18 @@ export function DataProvider({ children }) {
     if (!silent) setLoading(true)
     setLoadError('')
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-    const [dRes, iRes, rRes, nRes] = await Promise.all([
+    const [dRes, iRes, rRes, nRes, eRes] = await Promise.all([
       supabase.from('devices').select('*').order('created_at'),
       supabase.from('issues').select('*').order('created_at', { ascending: false }),
       supabase.from('repairs').select('*').order('performed_at', { ascending: false }),
       supabase.from('sensor_nodes').select('id, device_id, name, source_type, capabilities, mount_location, last_seen, created_at').order('created_at'),
+      supabase
+        .from('alert_emails')
+        .select('id, issue_id, device_id, severity, recipient, status, error, created_at, sent_at')
+        .order('created_at', { ascending: false })
+        .limit(100),
     ])
-    let err = dRes.error || iRes.error || rRes.error || nRes.error
+    let err = dRes.error || iRes.error || rRes.error || nRes.error || eRes.error
     // Real sensor readings: one query per device that has a real module, newest first, so the latest
     // readings are never cut off by the row cap; reversed to oldest -> newest for the charts.
     const realDeviceIds = [...new Set(nRes.data?.filter((n) => !isSimulated(n)).map((n) => n.device_id) ?? [])]
@@ -194,7 +213,9 @@ export function DataProvider({ children }) {
     })
     const nodesBy = {}
     for (const n of nRes.data) (nodesBy[n.device_id] ??= []).push(n)
-    const ms = dRes.data.map((d) => toMachine(d, readingsBy[d.id], nodesBy[d.id]))
+    const emailsBy = {}
+    for (const e of eRes.data) (emailsBy[e.device_id] ??= []).push(e)
+    const ms = dRes.data.map((d) => toMachine(d, readingsBy[d.id], nodesBy[d.id], emailsBy[d.id]))
     const byId = Object.fromEntries(ms.map((m) => [m.id, m]))
     setMachines(ms)
     setAlerts(iRes.data.map((i) => toAlert(i, byId)))
@@ -238,7 +259,7 @@ export function DataProvider({ children }) {
           const nodes = m.sensorNodes.map((n) =>
             n.id === row.node_id && (!n.last_seen || ts(n.last_seen) < Date.now()) ? { ...n, last_seen: new Date().toISOString() } : n,
           )
-          return { ...toMachine(m._device, readings, nodes), status: m.status }
+          return { ...toMachine(m._device, readings, nodes, m.alertEmails), status: m.status, emailAlerts: m.emailAlerts }
         }),
       )
     }
@@ -247,6 +268,7 @@ export function DataProvider({ children }) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'sensor_readings' }, onReading)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'issues' }, soon)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'devices' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'alert_emails' }, soon)
       .subscribe()
     return () => {
       clearTimeout(timer)
@@ -301,8 +323,17 @@ export function DataProvider({ children }) {
       ),
     )
 
+  // ---------- Email alerts (PoC: grain silo of an allow-listed account) ----------
+  // When on, the database e-mails the owner once when a sensor alert opens and once when it turns critical.
+  const setEmailAlerts = async (machineId, on) => {
+    setMachines((ms) => ms.map((m) => (m.id === machineId ? { ...m, emailAlerts: on } : m)))
+    const { error } = await supabase.from('devices').update({ email_alerts: on }).eq('id', machineId)
+    if (fail(error)) return
+    showToast(on ? 'Email alerts on. You will get an email when a reading goes out of range.' : 'Email alerts off.')
+  }
+
   // ---------- Machines ----------
-  const addMachine = async ({ name, type, brand, model, location, sensor }) => {
+  const addMachine =async ({ name, type, brand, model, location, sensor }) => {
     const { data, error } = await supabase
       .from('devices')
       .insert({ user_id: user.id, name, category: type || null, brand: brand || null, model: model || null, location: location || null })
@@ -626,6 +657,7 @@ export function DataProvider({ children }) {
       reportProblem,
       addSensorModule,
       removeSensorModule,
+      setEmailAlerts,
       acknowledge,
       assign,
       unassign,
