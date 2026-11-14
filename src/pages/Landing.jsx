@@ -78,7 +78,7 @@ export default function Landing() {
                 {...fadeUp}
                 className="font-display text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl"
               >
-                Get to the <span className="text-clay">root.</span>
+                Get to the <span className="text-clay">rwt.</span>
               </motion.h1>
               <motion.p {...fadeUp} className="mt-6 max-w-lg text-lg leading-relaxed text-sand/85">
                 A clip-on sensor that listens to your machines, warns you before they fail, and helps engineers
@@ -112,7 +112,7 @@ export default function Landing() {
             </motion.h2>
             <div className="mt-14 grid gap-8 sm:grid-cols-3">
               {[
-                { Icon: Paperclip, big: '1 clip', text: 'No wiring or shutdown to install. It fits on the part you are worried about.' },
+                { Icon: Paperclip, big: 'Modular', text: 'Fitted during routine downtime if it needs a connection, or fed by the sensors you already have.' },
                 { Icon: Timer, big: '24 / 7', text: 'Continuous readings, not a monthly walk-round with a clipboard.' },
                 { Icon: ClipboardCheck, big: '< 1 min', text: 'For an engineer to log a repair and its root cause from their phone.' },
               ].map(({ Icon, big, text }) => (

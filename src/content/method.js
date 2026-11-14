@@ -1,123 +1,120 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// "How we built it" content — EDIT THIS FILE to explain your own choices.
-// Everything on /method, the landing-page teaser and the in-app "Why?" notes
-// reads from here, so you never have to touch layout code to change the words.
-// Lines marked TODO are drafts to check with the hardware / data teammates.
+// "How we built it" content: EDIT THIS FILE to change the words on /method.
+// The text comes from the team's document "Rwt – How We Built It" (14 Nov 2026).
+// Layout code never needs to change for a wording edit.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const METHOD_INTRO = {
-  kicker: 'How we built it',
-  title: 'An MVP, built with reasons.',
+  kicker: 'Behind the scenes',
+  title: 'How we built Rwt.',
   lede:
-    'Rwt was built in a hackathon, but every part of it is a decision. This page lays out what we chose, why, and what we would do next with more time.',
+    'A short tour: what Rwt does, how we built it, where your data lives, how the AI assistant helps, the sensor, and what you see in the app.',
 }
 
 // Each section renders as a block on /method with an isometric figure beside it.
-// figure: any Hairline component name (Router, Terrain, Relay, Settle, Exploded, Phone, Plot, Branches, Slow…)
+//   body      paragraphs
+//   decisions cards: a short lead-in (choice) and its explanation (why)
+//   points    a plain check list
+//   short     the label on the contents chip at the top (falls back to title)
+// figure: any Hairline component name (Router, Terrain, Relay, Settle, Exploded, Phone…)
 export const METHOD_SECTIONS = [
   {
-    id: 'hardware',
-    kicker: '01 · Hardware',
-    title: 'Why a clip-on sensor',
-    figure: 'Router',
-    body: [
-      'Most factories already own machines that work, but were never built to report how they feel. Replacing or rewiring them is expensive, so we went the other way: a small device that clips onto the part you are worried about.',
-      // TODO: confirm sensors, board and radio with the hardware team
-      'It measures vibration and temperature, the two signals that change first when bearings wear, parts loosen or cooling fails, and sends a reading every few seconds over Wi-Fi.',
-    ],
-    decisions: [
-      { choice: 'Clip-on, not built-in', why: 'Fits machines that are already running, with no downtime to install.' },
-      { choice: 'Vibration + temperature', why: 'Cheap sensors that catch the most common mechanical faults early.' },
-    ],
-  },
-  {
-    id: 'detection',
-    kicker: '02 · Detection',
-    title: 'How we decide what is “worrying”',
-    figure: 'Terrain',
-    body: [
-      'A fixed number does not work for every machine, because a healthy pump and a healthy fan vibrate very differently. So each device first learns a baseline for its own machine.',
-      // TODO: replace with the exact rule the data teammate implements
-      'Readings are then compared against three bands: normal, warning and critical. For vibration we start from the bands in the ISO 10816 standard and tighten them per machine as the baseline settles.',
-    ],
-    decisions: [
-      { choice: 'Per-machine baseline', why: 'Fewer false alarms than one global threshold.' },
-      { choice: 'Three bands, not a score', why: 'An engineer can read “7.2 mm/s, critical above 7.1” instantly. A score of 0.83 means nothing on the floor.' },
-    ],
-  },
-  {
-    id: 'alerting',
-    kicker: '03 · Alerting',
-    title: 'Getting the warning to the right person',
-    figure: 'Relay',
-    body: [
-      'A warning is only useful if someone acts on it. Every alert moves through four clear states: new, acknowledged, assigned and resolved, so nothing is quietly ignored.',
-      'Alerts always say what happened, with a number and a unit, then what to do next.',
-    ],
-    decisions: [
-      { choice: 'Explicit alert states', why: 'Everyone can see who owns a problem and nothing falls through the cracks.' },
-      { choice: 'Plain-language messages', why: '“Bearing temp on Pump 3 is 18% above normal” beats “ALERT 0x3F”.' },
-    ],
-  },
-  {
-    id: 'repair',
-    kicker: '04 · Repair & learn',
-    title: 'Why the engineer reports the root cause',
-    figure: 'Settle',
-    body: [
-      'Sensors can tell you that something changed. Only the engineer standing next to the machine knows why. So closing an alert means recording the root cause, what was done and whether it is really fixed.',
-      'Over time this builds a labelled history of real faults: the data needed to move from “something is wrong” to “this is probably the bearing”.',
-    ],
-    decisions: [
-      { choice: 'Root cause is required', why: 'Without it the data cannot teach us anything.' },
-      { choice: 'Mobile-first, under a minute', why: 'If reporting is slow, engineers skip it, and the loop breaks.' },
-    ],
-  },
-  {
-    id: 'software',
-    kicker: '05 · Software',
-    title: 'The stack, layer by layer',
+    id: 'what',
+    kicker: 'The idea',
+    title: 'What Rwt does',
+    short: 'What Rwt does',
     figure: 'Exploded',
     body: [
-      // TODO: fill in the backend / database you actually use
-      'Device → ingest API → database → this web app. The front-end is React with Tailwind, Recharts for the live charts, and isometric line figures from the open-source Hairline library for the illustrations.',
+      'Rwt helps you look after your machines. You add a machine, and Rwt finds its manual online. When something breaks, you describe the problem and an AI assistant suggests what to check and how to fix it. Rwt can also find replacement parts in online shops.',
+      'Every repair you log is saved. The next time something goes wrong with that machine, the assistant already knows its history.',
+      'We are a team of three. We built Rwt with:',
     ],
     decisions: [
-      { choice: 'React + Tailwind', why: 'Fast to build in a hackathon, with design tokens shared across every page.' },
-      { choice: 'Two faces, one brand', why: 'An expressive landing page to explain the idea; a calm, readable app for daily use.' },
+      { choice: 'Supabase', why: 'An online service that stores the data, handles logins and runs our server code.' },
+      { choice: 'Claude', why: 'An AI model, for repair advice.' },
+      { choice: 'Firecrawl', why: 'A tool that reads web pages, to find manuals and parts.' },
+      { choice: 'A small sensor board (ESP32)', why: 'An optional extra. Rwt works fully without it.' },
     ],
   },
   {
-    id: 'design',
-    kicker: '06 · Design',
-    title: 'Why the app looks so calm',
-    figure: 'Phone',
-    body: [
-      'The landing page is earthy and expressive because its job is to explain. The app is quiet on purpose: neutral colours everywhere, so the only bright colour on screen is a machine that needs attention.',
-      'Status is never shown by colour alone. Every state also has an icon and a word, for colour-blind users and for bright factory floors.',
-    ],
+    id: 'steps',
+    kicker: 'The process',
+    title: 'How we built it, step by step',
+    short: 'Step by step',
+    figure: 'Relay',
+    body: [],
     decisions: [
-      { choice: 'Status colours only mean status', why: 'Red always means critical, never decoration.' },
-      { choice: 'Usage over substance', why: 'Engineers and clients need answers, not animations.' },
+      { choice: 'The data', why: 'We planned how Rwt stores machines, problems, AI answers and repairs, and how they connect.' },
+      { choice: 'Accounts and privacy', why: 'We added sign-in, and made sure each person can see only their own machines.' },
+      { choice: 'The AI assistant', why: 'We connected the parts that find manuals, give repair advice and search shops for parts.' },
+      { choice: 'The app', why: 'A teammate designed the screens, and we linked them to the real data and the assistant.' },
+      { choice: 'The sensor', why: 'We connected a temperature sensor on a grain silo so Rwt can watch it live.' },
+      { choice: 'Email warnings', why: 'Rwt emails you if the silo gets too warm.' },
+      { choice: 'Keeping costs down', why: 'Rwt looks up a manual only once per machine and problem, so we don’t pay for the same search twice.' },
+    ],
+  },
+  {
+    id: 'data',
+    kicker: 'Privacy',
+    title: 'Where your data lives and how it stays safe',
+    short: 'Your data',
+    figure: 'Terrain',
+    body: ['Everything is stored in one secure online database run on Supabase.'],
+    decisions: [
+      { choice: 'Only you see your machines', why: 'The database itself checks who owns each machine before showing anything. Someone who isn’t signed in sees nothing.' },
+      { choice: 'Shared manuals', why: 'If two people own the same model, Rwt downloads its manual once and both use it.' },
+      { choice: 'Passwords to outside services stay hidden', why: 'The secret keys for the AI, the web search and email sit on the server, never in your browser.' },
+      { choice: 'Live updates', why: 'Screens refresh by themselves when something changes. You never need to reload the page.' },
+    ],
+  },
+  {
+    id: 'ai',
+    kicker: 'AI',
+    title: 'How the AI assistant helps',
+    short: 'The AI',
+    figure: 'Settle',
+    body: ['The assistant doesn’t guess. It answers using your machine’s manual, its past repairs and, if there is one, its sensor readings.'],
+    decisions: [
+      { choice: 'You add a machine', why: 'Rwt searches the web for its manual and saves it.' },
+      { choice: 'You describe a problem', why: 'The assistant reads the relevant parts of the manual and the machine’s history.' },
+      { choice: 'You get advice', why: 'You get the steps to try, how confident the assistant is, and which parts may need replacing.' },
+      { choice: 'You get part offers', why: 'Rwt searches online shops and shows prices, links and whether each part is in stock.' },
+      { choice: 'You log the repair', why: 'You record what fixed it and whether the advice helped. The next answer for that machine takes this into account.' },
+    ],
+  },
+  {
+    id: 'sensor',
+    kicker: 'Hardware',
+    title: 'The smart sensor',
+    short: 'The sensor',
+    figure: 'Router',
+    body: ['As a demo, we put a small temperature sensor inside a grain silo. It sends readings to Rwt over Wi-Fi.'],
+    decisions: [
+      { choice: 'It only sends what matters', why: 'It sends a reading when the temperature changes by half a degree, and otherwise a quick “still here” every minute.' },
+      { choice: 'It doesn’t lose data', why: 'If Wi-Fi drops, the sensor keeps up to 100 readings and sends them once it’s back online, with the correct times.' },
+      { choice: 'Rwt decides when to warn you', why: 'At 20 °C or more, Rwt opens a warning. At 30 °C or more, the warning becomes critical.' },
+      { choice: 'It ignores faulty readings', why: 'Impossible values, such as those from a loose wire, are thrown away.' },
+      { choice: 'It’s private', why: 'Each sensor has its own secret code, and only the silo’s owner can see its data.' },
+    ],
+  },
+  {
+    id: 'app',
+    kicker: 'Screens',
+    title: 'What you see in the app',
+    short: 'In the app',
+    figure: 'Phone',
+    body: [],
+    points: [
+      'A status for each machine: healthy, warning, critical, in repair or offline.',
+      'An AI card on each machine, and an “Ask AI” button on every warning.',
+      'A live temperature chart for the silo. New points appear as they arrive, and the sensor shows “Offline” if it goes quiet for 3 minutes.',
+      'An email alerts switch for the silo. It also lists the last 5 warning emails and whether each was delivered.',
     ],
   },
 ]
 
-export const MVP_LIMITS = {
-  title: 'What is MVP, and what is next',
-  now: [
-    'Mock data in the web app while the device feed is wired up',
-    'Simple threshold bands per machine',
-    'One organisation, no user roles yet',
-  ],
-  next: [
-    'Predict the likely root cause from past repairs',
-    'Battery-powered device with longer-range radio',
-    'Client reports emailed automatically each month',
-  ],
-}
-
-// Short "Why?" notes shown inside the app when Design notes are switched on.
+// Short "Why?" notes. They are not shown any more (the Design notes button was removed) but the
+// WhyNote component still reads them, so they stay here.
 export const APP_NOTES = {
   kpis: 'Five numbers, in the order you would act on them. Healthy is shown so clients see good news too.',
   alerts: 'Alerts sit above everything else because they are the only thing that needs action. Each one says what happened and what to do next.',

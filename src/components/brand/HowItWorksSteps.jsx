@@ -6,10 +6,10 @@ import Figure from './Figure'
 // The four steps, shared by the home page section (#how) and the /how-it-works page.
 // Each step pairs with a Hairline isometric figure (DESIGN.md §9). Edit the copy here.
 const STEPS = [
-  { Icon: Paperclip, title: 'Clip on', figure: 'Router', text: 'A small sensor clips onto a pump, motor or gearbox and starts sending. No wiring, no downtime to install.' },
-  { Icon: Radio, title: 'Listen', figure: 'Terrain', text: 'It streams vibration and temperature around the clock, learning what “normal” looks like for that machine.' },
-  { Icon: BellRing, title: 'Alert', figure: 'Relay', text: 'When readings drift past a worrying level, Rwt raises a warning and routes it to the right engineer.' },
-  { Icon: Sprout, title: 'Repair & learn', figure: 'Settle', text: 'The engineer logs what they found and the root cause. Every repair makes the next warning smarter.' },
+  { Icon: Paperclip, title: 'Connect', figure: 'Router', text: 'A small, modular sensor sends readings from the part you are watching. If it needs an electrical connection, that is done during routine downtime. Or it reads the sensors your machine already has, and finally puts that data to use.' },
+  { Icon: Radio, title: 'Listen', figure: 'Terrain', text: 'It sends a reading when the temperature changes by half a degree, and otherwise a short “still here” signal every minute. Rwt saves each reading and adds it to the live chart.' },
+  { Icon: BellRing, title: 'Alert', figure: 'Relay', text: 'At 20 °C or more, Rwt opens a warning on the machine. At 30 °C or more, it becomes critical. You get an email, and the warning stays open until someone marks it as solved.' },
+  { Icon: Sprout, title: 'Repair & learn', figure: 'Settle', text: 'Ask the AI assistant what to check. It reads the machine’s manual, its history and its recent sensor readings, then suggests steps and parts. You log what fixed it, and next time the advice is better.' },
 ]
 
 const fadeUp = {

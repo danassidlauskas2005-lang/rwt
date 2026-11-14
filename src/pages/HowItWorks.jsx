@@ -1,12 +1,15 @@
-import { Link } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { MotionConfig, motion } from 'motion/react'
 import { ArrowLeft } from 'lucide-react'
 import Wordmark from '../components/brand/Wordmark'
 import SiteFooter from '../components/brand/SiteFooter'
 import HowItWorksSteps from '../components/brand/HowItWorksSteps'
+import ArchitectureDetail from '../components/brand/ArchitectureDetail'
 
-// The "About → How it works" page. The four steps live in components/brand/HowItWorksSteps.jsx,
-// which the home page section uses too.
+// The "About → How it works" page: the four-step overview (components/brand/HowItWorksSteps.jsx,
+// which the home page section uses too), then the technical detail from the architecture
+// document (components/brand/ArchitectureDetail.jsx, copy in content/architecture.js).
 const fadeUp = {
   initial: { opacity: 0, y: 24 },
   animate: { opacity: 1, y: 0 },
@@ -14,6 +17,14 @@ const fadeUp = {
 }
 
 export default function HowItWorks() {
+  const { hash } = useLocation()
+
+  // Links like /how-it-works#flows: scroll to the section once the page is there. Without a hash
+  // the router-level scroll-to-top already runs.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
+  }, [hash])
+
   return (
     <MotionConfig reducedMotion="user">
       {/* Sand throughout: the isometric figures are drawn to match it */}
@@ -44,7 +55,9 @@ export default function HowItWorks() {
           <motion.h1 {...fadeUp} className="mt-3 text-balance font-display text-4xl font-semibold text-bark sm:text-5xl">
             From symptom to root cause.
           </motion.h1>
+          <h2 className="sr-only">The four steps</h2>
           <HowItWorksSteps />
+          <ArchitectureDetail />
         </main>
 
         <SiteFooter />

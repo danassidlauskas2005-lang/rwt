@@ -1,22 +1,24 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Copy for the /product page: the physical device. EDIT THIS FILE.
 //
-// Only what the team has said so far is written here: a small clip-on device that fits on a
-// mechanical part, sends its readings to the site and raises a warning when they drift.
+// Only what the team has said so far is written here: a small modular sensor for a mechanical
+// part. It may need an electrical connection (done during routine downtime) or it reuses the
+// sensors a machine already has; it sends its readings to the site and raises a warning when
+// they drift.
 // TODO: add real specs once the hardware team confirms them (what it measures, size, battery,
 // how it connects) and a photo of the device. Nothing below claims a number we have not checked.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const DEVICE = {
   kicker: 'The product',
-  title: 'A small device that clips onto the part you worry about.',
-  lede: 'Rwt is a physical sensor. You clip it onto a machine, and it watches that one part for you.',
+  title: 'A small, modular sensor for the part you worry about.',
+  lede: 'Rwt is a physical sensor. It watches that one part for you and sends what it reads to the site.',
   figure: 'Router', // a Hairline isometric figure; see src/components/brand/Figure.jsx
   figureLabel: 'An isometric drawing of the Rwt sensor',
   points: [
     {
-      title: 'It clips on',
-      text: 'It fits on the pump, motor or gearbox you are worried about. No wiring, and no shutdown to install.',
+      title: 'It connects',
+      text: 'If it needs an electrical connection, that is done during routine downtime. Or it reads the sensors your machine already has, and finally puts that data to use.',
     },
     {
       title: 'It keeps watching',

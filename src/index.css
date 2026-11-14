@@ -19,6 +19,7 @@
   --color-clay-ink: #8c4d2b; /* small clay text on bone or sand (4.96:1 on sand) */
   --color-clay-light: #d08a5e; /* small clay text on bark (5.60:1) */
   --color-moss: #5e6b3f;
+  --color-moss-ink: #526038; /* small moss text on sand (5.2:1); plain moss is 4.36:1 there */
   --color-sand: #e9dfcf;
   --color-bone: #f7f3ec;
 

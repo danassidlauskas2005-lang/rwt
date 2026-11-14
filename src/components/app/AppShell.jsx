@@ -1,10 +1,13 @@
-import { NavLink, Outlet, Link } from 'react-router-dom'
-import { Bell, BookOpen, Cpu, LayoutDashboard, LogOut, Search, Siren, Wrench } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { NavLink, Outlet, Link, useLocation } from 'react-router-dom'
+import { Bell, BookOpen, CircleHelp, Cpu, LayoutDashboard, LogOut, Search, Siren, Wrench } from 'lucide-react'
 import Wordmark from '../brand/Wordmark'
 import SiteFooter from '../brand/SiteFooter'
 import Toast from './Toast'
+import FirstLoginTour from './FirstLoginTour'
 import { useData } from '../../data/store'
 import { useAuth } from '../../data/auth'
+import { markTourSeen, tourSeen } from '../../lib/tourState'
 
 // The record pages first, then a gap, then the one assistant page. `short` is the label under a phone
 // tab, where "Repair guide AI" would not fit; `gap` opens space before the item in the sidebar and
@@ -19,8 +22,21 @@ const NAV = [
 
 export default function AppShell() {
   const { alerts } = useData()
-  const { profile, signOut } = useAuth()
+  const { user, profile, signOut } = useAuth()
+  const { pathname } = useLocation()
   const openCount = alerts.filter((a) => a.state !== 'resolved').length
+
+  // The first-login tour: starts by itself, once, on the dashboard. The ? button runs it again.
+  const [tourOpen, setTourOpen] = useState(false)
+  useEffect(() => {
+    if (!user || pathname !== '/app' || tourSeen(user)) return undefined
+    const t = setTimeout(() => setTourOpen(true), 700) // let the page paint first
+    return () => clearTimeout(t)
+  }, [user, pathname])
+  const closeTour = useCallback(() => {
+    setTourOpen(false)
+    markTourSeen(user)
+  }, [user])
 
   return (
     <div className="min-h-dvh md:flex">
@@ -35,6 +51,7 @@ export default function AppShell() {
               key={to}
               to={to}
               end={end}
+              data-tour={to}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${gap ? 'mt-4' : ''} ${
                   isActive ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-stone-100 hover:text-ink'
@@ -72,6 +89,15 @@ export default function AppShell() {
             />
           </label>
           <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
+              title="Take the tour"
+              aria-label="Take the tour"
+              className="grid size-11 place-items-center rounded-lg text-muted hover:bg-stone-100 hover:text-ink md:size-10"
+            >
+              <CircleHelp className="size-5" aria-hidden />
+            </button>
             <Link
               to="/app/alerts"
               className="relative grid size-11 place-items-center rounded-lg text-muted hover:bg-stone-100 hover:text-ink md:size-10"
@@ -125,6 +151,7 @@ export default function AppShell() {
             key={to}
             to={to}
             end={end}
+            data-tour={to}
             aria-label={label}
             className={({ isActive }) =>
               `relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-[color,scale] active:scale-[0.96] ${
@@ -142,6 +169,7 @@ export default function AppShell() {
       </nav>
 
       <Toast />
+      <FirstLoginTour open={tourOpen} onClose={closeTour} />
     </div>
   )
 }

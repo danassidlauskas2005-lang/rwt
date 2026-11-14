@@ -11,7 +11,6 @@ const ITEM =
 // What the "About" menu holds. Add a row here to add a link.
 const ABOUT = [
   { label: 'How it works', to: '/how-it-works' },
-  { label: 'Founder', to: '/founder' },
   { label: 'How we built it', to: '/method' },
 ]
 
@@ -28,7 +27,7 @@ function AboutItem({ item, onPick }) {
 }
 
 /**
- * Landing-page navigation: a link to The product page and an About menu (How it works, Founder,
+ * Landing-page navigation: a link to The product page and an About menu (How it works,
  * How we built it). On phones everything folds into a single menu.
  */
 export default function LandingNav() {
