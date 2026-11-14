@@ -119,7 +119,7 @@ export const ARCH_SECTIONS = [
         icon: 'Thermometer',
         steps: [
           '20 °C or more: Rwt opens a warning on the machine.',
-          '30 °C or more: the warning becomes critical.',
+          '27 °C or more: the warning becomes critical.',
           'The warning stays open until someone marks it as solved. It never disappears by itself.',
           'The sensor itself never decides anything. All the rules live in Rwt, so we can change them without touching the device.',
         ],

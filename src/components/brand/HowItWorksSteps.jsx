@@ -8,7 +8,7 @@ import Figure from './Figure'
 const STEPS = [
   { Icon: Paperclip, title: 'Connect', figure: 'Router', text: 'A small, modular sensor sends readings from the part you are watching. If it needs an electrical connection, that is done during routine downtime. Or it reads the sensors your machine already has, and finally puts that data to use.' },
   { Icon: Radio, title: 'Listen', figure: 'Terrain', text: 'It sends a reading when the temperature changes by half a degree, and otherwise a short “still here” signal every minute. Rwt saves each reading and adds it to the live chart.' },
-  { Icon: BellRing, title: 'Alert', figure: 'Relay', text: 'At 20 °C or more, Rwt opens a warning on the machine. At 30 °C or more, it becomes critical. You get an email, and the warning stays open until someone marks it as solved.' },
+  { Icon: BellRing, title: 'Alert', figure: 'Relay', text: 'At 20 °C or more, Rwt opens a warning on the machine. At 27 °C or more, it becomes critical. You get an email, and the warning stays open until someone marks it as solved.' },
   { Icon: Sprout, title: 'Repair & learn', figure: 'Settle', text: 'Ask the AI assistant what to check. It reads the machine’s manual, its history and its recent sensor readings, then suggests steps and parts. You log what fixed it, and next time the advice is better.' },
 ]
 

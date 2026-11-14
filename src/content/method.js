@@ -92,7 +92,7 @@ export const METHOD_SECTIONS = [
     decisions: [
       { choice: 'It only sends what matters', why: 'It sends a reading when the temperature changes by half a degree, and otherwise a quick “still here” every minute.' },
       { choice: 'It doesn’t lose data', why: 'If Wi-Fi drops, the sensor keeps up to 100 readings and sends them once it’s back online, with the correct times.' },
-      { choice: 'Rwt decides when to warn you', why: 'At 20 °C or more, Rwt opens a warning. At 30 °C or more, the warning becomes critical.' },
+      { choice: 'Rwt decides when to warn you', why: 'At 20 °C or more, Rwt opens a warning. At 27 °C or more, the warning becomes critical.' },
       { choice: 'It ignores faulty readings', why: 'Impossible values, such as those from a loose wire, are thrown away.' },
       { choice: 'It’s private', why: 'Each sensor has its own secret code, and only the silo’s owner can see its data.' },
     ],

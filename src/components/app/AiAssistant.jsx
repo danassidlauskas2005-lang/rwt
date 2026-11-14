@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { BookOpen, Check, ChevronDown, ExternalLink, Loader2, RefreshCw, Send, ShieldAlert, ShoppingCart, Sparkles, X } from 'lucide-react'
-import { useIssueAI } from '../../data/ai'
+import { BookOpen, Check, ChevronDown, ExternalLink, Fan, Loader2, Power, RefreshCw, Search, Send, ShieldAlert, ShoppingCart, Sparkles, Wrench, X } from 'lucide-react'
+import { useData } from '../../data/store'
+import { useAiCredits, useIssueAI } from '../../data/ai'
 import { Card, CardHeader } from '../ui/Card'
 import Button from '../ui/Button'
 import { StatusPill } from '../ui/Status'
@@ -272,20 +273,48 @@ const PART_STATUS = {
 }
 const AVAIL = { in_stock: 'In stock', out_of_stock: 'Out of stock', preorder: 'Pre-order', unknown: 'Stock unknown' }
 
-function Parts({ parts, offers, busy, onFind, onPartStatus }) {
-  if (!parts.length) return null
-  const canSearch = parts.some((p) => p.status === 'identified' || p.status === 'not_found')
+const STUCK_MS = 4 * 60 * 1000
+const isSearching = (p) => p.status === 'searching' && Date.now() - new Date(p.updated_at).getTime() < STUCK_MS
+
+function Parts({ parts, offers, busy, onFind, onPartStatus, alertId }) {
+  const [query, setQuery] = useState('')
+  const canSearch = parts.some((p) => p.status === 'identified' || (p.status === 'not_found' && !p.search_error))
+  const anySearching = parts.some(isSearching)
+  const submit = (e) => {
+    e.preventDefault()
+    if (!query.trim() || busy) return
+    onFind({ query })
+    setQuery('')
+  }
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Parts you may need</h3>
+        <h3 className="text-sm font-semibold">{parts.length ? 'Parts you may need' : 'Find a part in shops'}</h3>
         {canSearch && (
-          <Button size="sm" variant="secondary" onClick={onFind} disabled={busy}>
-            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ShoppingCart className="size-4" aria-hidden />}
-            {busy ? 'Searching shops…' : 'Find in shops'}
+          <Button size="sm" variant="secondary" onClick={() => onFind()} disabled={busy || anySearching}>
+            {busy || anySearching ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ShoppingCart className="size-4" aria-hidden />}
+            {busy || anySearching ? 'Searching shops…' : 'Find in shops'}
           </Button>
         )}
       </div>
+      <form onSubmit={submit} className="mt-3 flex gap-2">
+        <label className="sr-only" htmlFor={`part-q-${alertId}`}>Part to search for</label>
+        <input
+          id={`part-q-${alertId}`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Part name or number, e.g. run capacitor 30 µF 450 V"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft md:min-h-10 md:text-sm"
+        />
+        <Button type="submit" size="sm" disabled={busy || !query.trim()}>
+          <Search className="size-4" aria-hidden /> Search shops
+        </Button>
+      </form>
+      {anySearching && (
+        <p role="status" className="mt-2 flex items-center gap-2 text-xs text-muted">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden /> Searching European shops. Usually 20–60 s; results appear here by themselves.
+        </p>
+      )}
       <ul className="mt-3 space-y-3">
         {parts.map((p) => {
           const mine = offers.filter((o) => o.part_id === p.id)
@@ -301,10 +330,14 @@ function Parts({ parts, offers, busy, onFind, onPartStatus }) {
                   {p.reason && <p className="mt-0.5 text-sm text-stone-700">{p.reason}</p>}
                 </div>
                 <span className="inline-flex items-center gap-1 text-xs text-muted">
-                  {p.status === 'searching' && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-                  {PART_STATUS[p.status]}
+                  {isSearching(p) && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+                  {p.status === 'searching' && !isSearching(p) ? 'Search stopped' : p.search_error ? 'Search failed' : PART_STATUS[p.status]}
                 </span>
               </div>
+              {p.search_error && <p className="mt-2 rounded-md bg-critical-soft px-3 py-2 text-xs text-critical-ink">{p.search_error}</p>}
+              {p.status === 'not_found' && !p.search_error && (
+                <p className="mt-2 text-xs text-muted">No shop offers found. Try a more general name or the part's specs.</p>
+              )}
               {mine.length > 0 && (
                 <ul className="mt-3 divide-y divide-line border-t border-line">
                   {mine.map((o) => (
@@ -316,16 +349,25 @@ function Parts({ parts, offers, busy, onFind, onPartStatus }) {
                         </a>
                         <p className="truncate text-xs text-muted">{o.title}</p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-3 text-xs">
-                        <span className="text-muted">{AVAIL[o.availability] ?? AVAIL.unknown}</span>
-                        <span className="text-muted">match {pct(o.match_score)}</span>
-                        <span className="font-semibold tabular-nums">
-                          {o.price != null ? `${Number(o.price).toFixed(2)} ${o.currency ?? ''}` : 'Price on site'}
-                        </span>
-                      </div>
+                      {o.raw?.kind === 'shop_link' ? (
+                        <span className="shrink-0 text-xs text-muted">Shop sells this kind of part · see site</span>
+                      ) : (
+                        <div className="flex shrink-0 items-center gap-3 text-xs">
+                          <span className="text-muted">{AVAIL[o.availability] ?? AVAIL.unknown}</span>
+                          <span className="text-muted">match {pct(o.match_score)}</span>
+                          <span className="font-semibold tabular-nums">
+                            {o.price != null ? `${Number(o.price).toFixed(2)} ${o.currency ?? ''}` : 'Price on site'}
+                          </span>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
+              )}
+              {!isSearching(p) && p.status !== 'ordered' && p.status !== 'installed' && (p.status !== 'identified' || p.search_error) && (
+                <Button size="sm" variant="ghost" className="mt-1" onClick={() => onFind({ partId: p.id })} disabled={busy}>
+                  <RefreshCw className="size-4" aria-hidden /> Search again
+                </Button>
               )}
               {(p.status === 'found' || p.status === 'ordered') && (
                 <div className="mt-2 flex gap-1">
@@ -345,8 +387,82 @@ function Parts({ parts, offers, busy, onFind, onPartStatus }) {
   )
 }
 
-export default function AiAssistant({ alert, machine }) {
+/** New accounts: what is left of the one manual lookup / AI answer / parts search */
+function CreditsNote({ credits }) {
+  if (!credits || credits.unlimited) return null
+  const left = (k) => Math.max(0, (credits.credits?.[k]?.limit ?? 0) - (credits.credits?.[k]?.used ?? 0))
+  const items = [
+    ['ai', 'AI answer'],
+    ['docs', 'manual lookup'],
+    ['parts', 'parts search'],
+  ]
+  return (
+    <p className="rounded-lg border border-dashed border-stone-300 px-4 py-3 text-xs text-muted">
+      <span className="font-semibold text-ink">New account, limited AI use: </span>
+      {items.map(([k, label], i) => (
+        <span key={k}>
+          {i > 0 && ' · '}
+          {left(k)} {label} left
+        </span>
+      ))}
+      . AI credits are limited for this demo.
+    </p>
+  )
+}
+
+/** One-tap machine actions the AI suggested (silo aeration fan). Each shows its current state. */
+function Actions({ actions, fan, onOpenFanGuide }) {
+  const { setFan, setFanAuto } = useData()
+  if (!fan || !actions?.length) return null
+  const ui = {
+    fan_on: {
+      Icon: Power,
+      label: fan.desired_on ? 'Fan is on' : 'Turn fan on',
+      done: fan.desired_on,
+      run: () => setFan(fan, true, 'ai'),
+    },
+    fan_off: {
+      Icon: Power,
+      label: fan.desired_on ? 'Turn fan off' : 'Fan is off',
+      done: !fan.desired_on,
+      run: () => setFan(fan, false, 'ai'),
+    },
+    fan_auto_on: {
+      Icon: Fan,
+      label: fan.auto_mode ? 'Auto fan is on' : 'Turn auto fan on',
+      done: fan.auto_mode,
+      run: () => setFanAuto(fan, true),
+    },
+    fan_fix_guide: { Icon: Wrench, label: 'Open fan fix guide', done: false, run: onOpenFanGuide },
+  }
+  const shown = actions.filter((a) => ui[a.type])
+  if (!shown.length) return null
+  return (
+    <div className="rounded-lg border border-brand/20 bg-brand-soft p-4">
+      <h3 className="text-sm font-semibold">Suggested actions</h3>
+      <ul className="mt-3 space-y-3">
+        {shown.map((a) => {
+          const x = ui[a.type]
+          return (
+            <li key={a.type} className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 text-sm text-stone-700">{a.reason}</p>
+              <Button size="sm" variant={x.done ? 'secondary' : 'primary'} onClick={x.run} disabled={x.done}>
+                {x.done ? <Check className="size-4" aria-hidden /> : <x.Icon className="size-4" aria-hidden />} {x.label}
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+export default function AiAssistant({ alert, machine, onOpenFanGuide }) {
+  const { fanFor } = useData()
+  const fan = fanFor(machine.id)
   const ai = useIssueAI(alert.id, machine.id)
+  // re-read the credits whenever an AI answer, a parts search or a manual lookup changes
+  const credits = useAiCredits(`${ai.messages.length}-${ai.thinking}-${ai.partsBusy}-${ai.docs.status}`)
   const [text, setText] = useState('')
   const latest = [...ai.messages].reverse().find((m) => m.role === 'assistant' && m.status === 'complete' && m.structured)
   const s = latest?.structured
@@ -367,6 +483,7 @@ export default function AiAssistant({ alert, machine }) {
         subtitle={alert.title || 'Current alert'}
       />
       <div className="space-y-6 p-5">
+        <CreditsNote credits={credits} />
         <Manuals docs={ai.docs} onRescan={ai.rescanDocs} />
         {!ai.loaded ? (
           <p className="text-sm text-muted">Loading…</p>
@@ -384,6 +501,8 @@ export default function AiAssistant({ alert, machine }) {
         ) : null}
 
         {s && <Diagnosis s={s} />}
+
+        {s && !ai.thinking && <Actions actions={s.actions} fan={fan} onOpenFanGuide={onOpenFanGuide} />}
 
         {started && <Chat messages={ai.messages} thinking={ai.thinking} />}
 
@@ -423,7 +542,9 @@ export default function AiAssistant({ alert, machine }) {
         )}
 
         <Recommendations recs={ai.recs} onStatus={ai.setRecStatus} />
-        <Parts parts={ai.parts} offers={ai.offers} busy={ai.partsBusy} onFind={ai.findParts} onPartStatus={ai.setPartStatus} />
+        {started && (
+          <Parts parts={ai.parts} offers={ai.offers} busy={ai.partsBusy} onFind={ai.findParts} onPartStatus={ai.setPartStatus} alertId={alert.id} />
+        )}
       </div>
     </Card>
   )

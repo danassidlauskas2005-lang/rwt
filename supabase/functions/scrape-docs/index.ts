@@ -1,12 +1,16 @@
 // POST /functions/v1/scrape-docs
-// body: { device_id: uuid, force?: boolean, wait?: boolean }
+// body: { device_id: uuid, issue_id?: uuid, force?: boolean, wait?: boolean }
 // Finds manuals / service docs for the device's brand+model with Firecrawl, stores them in
 // device_docs (shared per device_model), chunks them into document_chunks (Postgres full-text search).
+// Credit limit: at most ONE Firecrawl lookup per (machine, problem). issue_id omitted = the machine-setup lookup.
+// Enforced atomically by unique index scrape_jobs_docs_once_per_device_issue; force does not bypass it.
+// Accounts created after the AI credit limit: one manual lookup in total (claim_ai_credit 'docs').
+// Cached hits (docs already found for this model) cost nothing.
 // Progress is visible via realtime on scrape_jobs and device_models.docs_status.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
-  adminClient, chunkText, cleanMarkdown, firecrawlSearch, type FirecrawlWebResult, handle, HttpError, json, loadOwnedDevice,
-  readBody, requireUser, runMaybeBackground,
+  adminClient, chunkText, claimCredit, cleanMarkdown, firecrawlSearch, type FirecrawlWebResult, handle, HttpError, json,
+  loadOwnedDevice, readBody, refundCredit, requireUser, runMaybeBackground,
 } from "../_shared/util.ts";
 
 const MAX_DOCS = 4;
@@ -44,12 +48,19 @@ function guessDocType(url: string, title: string): string {
 Deno.serve(handle(async (req) => {
   const admin = adminClient();
   const user = await requireUser(req, admin);
-  const body = await readBody<{ device_id?: string; force?: boolean; wait?: boolean }>(req);
+  const body = await readBody<{ device_id?: string; issue_id?: string; force?: boolean; wait?: boolean }>(req);
   if (!body.device_id) throw new HttpError(400, "device_id is required");
 
   const device = await loadOwnedDevice(admin, user.id, body.device_id);
   if (!device.device_model_id || !device.brand || !device.model) {
     throw new HttpError(400, "Device needs brand and model before docs can be scraped");
+  }
+
+  let issueId: string | null = null;
+  if (body.issue_id) {
+    const { data: iss } = await admin.from("issues").select("id, device_id").eq("id", body.issue_id).maybeSingle();
+    if (!iss || iss.device_id !== device.id) throw new HttpError(404, "Issue not found");
+    issueId = iss.id;
   }
 
   const { data: model } = await admin.from("device_models")
@@ -65,11 +76,34 @@ Deno.serve(handle(async (req) => {
   const query = `${model.brand} ${model.model} manual`;
   const query2 = `${model.brand} ${model.model} ${model.category ?? ""} maintenance troubleshooting service`.replace(/\s+/g, " ").trim();
 
+  // claim the one allowed lookup for this (machine, problem); unique index makes this race-safe
   const { data: job, error: jobErr } = await admin.from("scrape_jobs").insert({
-    job_type: "docs", status: "running", device_model_id: model.id, requested_by: user.id,
-    query, attempts: 1, started_at: new Date().toISOString(),
+    job_type: "docs", status: "running", device_model_id: model.id, device_id: device.id, issue_id: issueId,
+    requested_by: user.id, query, attempts: 1, started_at: new Date().toISOString(),
   }).select("id").single();
-  if (jobErr) throw jobErr;
+  if (jobErr) {
+    if (jobErr.code === "23505") {
+      let q = admin.from("scrape_jobs").select("id, status, result_count, error, finished_at")
+        .eq("job_type", "docs").eq("device_id", device.id);
+      q = issueId ? q.eq("issue_id", issueId) : q.is("issue_id", null);
+      const { data: prev } = await q.maybeSingle();
+      return json({
+        status: "limit_reached", device_model_id: model.id, issue_id: issueId, previous_job: prev,
+        message: issueId
+          ? "Manuals were already looked up once for this machine and problem."
+          : "Manuals were already looked up once for this machine.",
+      });
+    }
+    throw jobErr;
+  }
+
+  // account credit (new accounts: one lookup in total). No credit left: undo the job claim.
+  try {
+    await claimCredit(admin, user.id, "docs");
+  } catch (e) {
+    await admin.from("scrape_jobs").delete().eq("id", job.id);
+    throw e;
+  }
   await admin.from("device_models").update({ docs_status: "scraping" }).eq("id", model.id);
 
   const work = (async () => {
@@ -137,6 +171,7 @@ Deno.serve(handle(async (req) => {
       const msg = e instanceof Error ? e.message : String(e);
       await admin.from("scrape_jobs").update({ status: "failed", error: msg, finished_at: new Date().toISOString() }).eq("id", job.id);
       await admin.from("device_models").update({ docs_status: "failed" }).eq("id", model.id);
+      await refundCredit(admin, user.id, "docs");
       throw e;
     }
   })();

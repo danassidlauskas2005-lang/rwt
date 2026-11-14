@@ -28,9 +28,9 @@ const ts = (iso) => (iso ? new Date(iso).getTime() : Date.now())
 //   real module (ESP32 / phone) -> its readings from the last 24h, or "waiting for first reading"
 export const isSimulated = (n) => n.source_type === 'simulated' || Boolean(n.capabilities?.includes('simulated'))
 
-// Grain silo limits (same as the ingest-sensor Edge Function): warning >= 20 °C, critical >= 30 °C
+// Grain silo limits (same as the ingest-sensor Edge Function): warning >= 20 °C, critical >= 27 °C
 export const isGrainSilo = (d) => /silo|grain|sailo|grūd/i.test(`${d.category ?? ''} ${d.name ?? ''}`)
-const SILO_TEMP = { normalMax: 20, warnMax: 30 }
+const SILO_TEMP = { normalMax: 20, warnMax: 27 }
 
 // Email alerts (proof of concept): only grain silos of these accounts. The database enforces the same
 // rule (devices_email_alerts_guard trigger + private.alert_email_allowlist); this only hides the UI.
@@ -126,6 +126,17 @@ function toAlert(i, machinesById) {
   }
 }
 
+function groupComponents(rows = []) {
+  const by = {}
+  for (const c of rows) (by[c.device_id] ??= []).push(c)
+  return by
+}
+function patchComponent(all, deviceId, id, patch) {
+  const list = all[deviceId]
+  if (!list) return all
+  return { ...all, [deviceId]: list.map((c) => (c.id === id ? { ...c, ...patch } : c)) }
+}
+
 function toRepair(r) {
   return {
     id: r.id,
@@ -148,6 +159,8 @@ export function DataProvider({ children }) {
   const [machines, setMachines] = useState([])
   const [alerts, setAlerts] = useState([])
   const [repairs, setRepairs] = useState([])
+  // Machine structure (silo body, vent, probe, aeration floor, fan), keyed by machine id. DB: device_components
+  const [components, setComponents] = useState({})
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState('')
   // Design notes: in-app "Why?" callouts for demos (toggle in the top bar)
@@ -173,7 +186,7 @@ export function DataProvider({ children }) {
     if (!silent) setLoading(true)
     setLoadError('')
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-    const [dRes, iRes, rRes, nRes, eRes] = await Promise.all([
+    const [dRes, iRes, rRes, nRes, eRes, cRes] = await Promise.all([
       supabase.from('devices').select('*').order('created_at'),
       supabase.from('issues').select('*').order('created_at', { ascending: false }),
       supabase.from('repairs').select('*').order('performed_at', { ascending: false }),
@@ -183,8 +196,9 @@ export function DataProvider({ children }) {
         .select('id, issue_id, device_id, severity, recipient, status, error, created_at, sent_at')
         .order('created_at', { ascending: false })
         .limit(100),
+      supabase.from('device_components').select('*').order('sort_order'),
     ])
-    let err = dRes.error || iRes.error || rRes.error || nRes.error || eRes.error
+    let err = dRes.error || iRes.error || rRes.error || nRes.error || eRes.error || cRes.error
     // Real sensor readings: one query per device that has a real module, newest first, so the latest
     // readings are never cut off by the row cap; reversed to oldest -> newest for the charts.
     const realDeviceIds = [...new Set(nRes.data?.filter((n) => !isSimulated(n)).map((n) => n.device_id) ?? [])]
@@ -218,6 +232,7 @@ export function DataProvider({ children }) {
     const ms = dRes.data.map((d) => toMachine(d, readingsBy[d.id], nodesBy[d.id], emailsBy[d.id]))
     const byId = Object.fromEntries(ms.map((m) => [m.id, m]))
     setMachines(ms)
+    setComponents(groupComponents(cRes.data))
     setAlerts(iRes.data.map((i) => toAlert(i, byId)))
     setRepairs(rRes.data.map(toRepair))
     setLoading(false)
@@ -229,6 +244,7 @@ export function DataProvider({ children }) {
       setMachines([])
       setAlerts([])
       setRepairs([])
+      setComponents({})
     }
   }, [user, reload])
 
@@ -269,6 +285,10 @@ export function DataProvider({ children }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'issues' }, soon)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'devices' }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'alert_emails' }, soon)
+      // fan state changes (auto mode, module confirmation, faults) apply in place, no reload
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'device_components' }, ({ new: row }) => {
+        if (row?.id) setComponents((all) => patchComponent(all, row.device_id, row.id, row))
+      })
       .subscribe()
     return () => {
       clearTimeout(timer)
@@ -331,6 +351,49 @@ export function DataProvider({ children }) {
     if (fail(error)) return
     showToast(on ? 'Email alerts on. You will get an email when a reading goes out of range.' : 'Email alerts off.')
   }
+
+  // ---------- Silo aeration fan (device_components kind='fan') ----------
+  // Rwt stores what the fan should do (desired_on). Auto mode: ingest-sensor switches it on temperature.
+  // A simulated fan (no hardware) simply runs while it is on; a real one is confirmed by its module.
+  const updateFan = async (fan, patch, message) => {
+    const before = fan
+    setComponents((all) => patchComponent(all, fan.device_id, fan.id, patch))
+    const { error } = await supabase.from('device_components').update(patch).eq('id', fan.id)
+    if (error) {
+      setComponents((all) => patchComponent(all, fan.device_id, fan.id, before))
+      showToast(`Could not save: ${error.message}`)
+      return false
+    }
+    if (message) showToast(message)
+    return true
+  }
+  const setFan = (fan, on, by = 'user') =>
+    updateFan(
+      fan,
+      { desired_on: on, desired_by: by },
+      on
+        ? fan.simulated
+          ? 'Fan on.'
+          : 'Fan on. The silo module switches it within a minute.'
+        : fan.simulated
+          ? 'Fan off.'
+          : 'Fan off. The silo module switches it within a minute.',
+    )
+  const setFanAuto = (fan, on) =>
+    updateFan(
+      fan,
+      { auto_mode: on },
+      on
+        ? `Auto fan on: runs from ${fan.auto_on_c} °C, stops at ${fan.auto_off_c} °C.`
+        : 'Auto fan off. The fan only changes when you switch it.',
+    )
+  // User says the fan is not working (or that it is fixed again)
+  const setFanFault = (fan, fault) =>
+    updateFan(
+      fan,
+      { fault, fault_at: fault ? new Date().toISOString() : null },
+      fault ? 'Marked: fan not working. Follow the fix guide below.' : 'Marked: fan working again.',
+    )
 
   // ---------- Machines ----------
   const addMachine =async ({ name, type, brand, model, location, sensor }) => {
@@ -658,6 +721,11 @@ export function DataProvider({ children }) {
       addSensorModule,
       removeSensorModule,
       setEmailAlerts,
+      componentsFor: (id) => components[id] ?? [],
+      fanFor: (id) => (components[id] ?? []).find((c) => c.kind === 'fan' && c.controllable) ?? null,
+      setFan,
+      setFanAuto,
+      setFanFault,
       acknowledge,
       assign,
       unassign,
@@ -665,7 +733,7 @@ export function DataProvider({ children }) {
       logRepair,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [machines, alerts, repairs, loading, loadError, showNotes, toast, simulateFault, profile],
+    [machines, alerts, repairs, components, loading, loadError, showNotes, toast, simulateFault, profile],
   )
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

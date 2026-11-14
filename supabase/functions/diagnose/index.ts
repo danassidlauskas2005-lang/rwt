@@ -1,13 +1,16 @@
 // POST /functions/v1/diagnose
 // body: { issue_id: uuid, message?: string, search_parts?: boolean, wait?: boolean (default true) }
 // 1. stores the user's message (if given) in ai_messages
-// 2. builds context: get_ai_context (device, model, conversation, past issues+repairs, 24h sensors)
-//    + top documentation chunks (search_document_chunks, Postgres full-text search)
-// 3. asks Claude for a structured diagnosis
+// 2. builds context: get_ai_context (device, model, conversation, past issues+repairs, 24h sensors,
+//    components incl. the aeration fan state) + top documentation chunks (search_document_chunks, full-text)
+// 3. asks Claude for a structured diagnosis (+ machine actions: run the fan, open the fan fix guide)
 // 4. writes assistant ai_message + recommendations + parts; optionally starts scrape-parts
+// Manual lookup (scrape-docs) is triggered at most once per (machine, issue).
+// Accounts created after the AI credit limit: one AI answer in total (claim_ai_credit 'ai'); refunded if the AI fails.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
-  adminClient, CLAUDE_FAST_MODEL, claudeJSON, handle, HttpError, json, readBody, requireUser, runMaybeBackground,
+  adminClient, claimCredit, CLAUDE_FAST_MODEL, claudeJSON, handle, HttpError, json, readBody, refundCredit, requireUser,
+  runMaybeBackground,
 } from "../_shared/util.ts";
 
 interface Diagnosis {
@@ -35,6 +38,7 @@ interface Diagnosis {
     reason: string;
     search_query: string;
   }[];
+  actions: { type: "fan_on" | "fan_off" | "fan_auto_on" | "fan_fix_guide"; reason: string }[];
   follow_up_questions: string[];
   needs_technician: boolean;
   sources_used: number[];
@@ -45,7 +49,7 @@ const SEV = { type: "string", enum: ["low", "medium", "high", "critical"] };
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "diagnosis", "recommendations", "parts", "follow_up_questions", "needs_technician", "sources_used"],
+  required: ["reply", "diagnosis", "recommendations", "parts", "actions", "follow_up_questions", "needs_technician", "sources_used"],
   properties: {
     reply: { type: "string", description: "Markdown answer shown to the user, in the user's language" },
     diagnosis: {
@@ -105,6 +109,20 @@ const SCHEMA = {
         },
       },
     },
+    actions: {
+      type: "array",
+      description:
+        "One-tap machine actions shown as buttons. Only for devices with a controllable fan component. Empty otherwise.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["type", "reason"],
+        properties: {
+          type: { type: "string", enum: ["fan_on", "fan_off", "fan_auto_on", "fan_fix_guide"] },
+          reason: { type: "string", description: "One short sentence, user's language" },
+        },
+      },
+    },
     follow_up_questions: { type: "array", items: { type: "string" } },
     needs_technician: { type: "boolean" },
     sources_used: {
@@ -116,7 +134,7 @@ const SCHEMA = {
 };
 
 const SYSTEM = `You are a senior maintenance and repair engineer assisting technicians who maintain devices and machines.
-You receive: the device record, its model, the current issue, the full conversation so far, past issues with the repairs that were done (and whether earlier AI advice helped), the maintenance log, optional 24h sensor statistics (temperature, vibration; null means no sensors - work without them), and excerpts from the manufacturer documentation.
+You receive: the device record, its model, the current issue, the full conversation so far, past issues with the repairs that were done (and whether earlier AI advice helped), the maintenance log, optional 24h sensor statistics (temperature, vibration; null means no sensors - work without them), the machine's components (structure, and for a controllable fan: simulated, commanded_on, running, auto_mode, thresholds, fault), and excerpts from the manufacturer documentation.
 Rules:
 - Ground the diagnosis in the documentation excerpts when relevant and cite them inline as [doc 2]. List every excerpt you relied on in sources_used. Do not invent part numbers; leave part_number empty if not in the docs.
 - Some excerpts may be irrelevant (shop pages, link lists, another model). Ignore those and do not cite them. If no excerpt is useful, say in one short sentence that the answer is based on general engineering knowledge, not the manufacturer's manual.
@@ -125,6 +143,11 @@ Rules:
 - Always include safety warnings for mains voltage, pressure, heat, rotating parts, refrigerants, etc.
 - Only list parts that are plausibly needed now.
 - If information is missing, ask concrete follow_up_questions.
+- Grain silo with an aeration fan component:
+  - High grain temperature: aeration is the first step. If the fan is not commanded on, add action fan_on (and fan_auto_on if auto_mode is false). Remind that the roof vent must be open while the fan runs, and to check for a hot spot by probing.
+  - Fan commanded on but running is false, a fault is set, or the temperature keeps rising while the fan should run: treat "fan not working" as a likely cause, add action fan_fix_guide, and give a repair_step recommendation with the checks in this order: lock out power at the isolator; check the controller relay/contactor; check the breaker and the motor thermal overload; check the inlet screen and duct for blockage; with power off, turn the impeller by hand (stiff or grinding = bearings); motor hums but does not turn = start capacitor or lost phase (electrician); restore power and confirm it runs.
+  - simulated = true: the fan is controlled from Rwt with no hardware feedback; treat running as its real state and do not ask about sensor or module confirmation.
+  - Never add fan_off while the grain temperature is above the warning threshold.
 - Write "reply" and all user-facing text in the same language as the user's latest message (e.g. Lithuanian or English). Keep it concise and practical.`;
 
 function clamp01(n: number) {
@@ -145,6 +168,9 @@ Deno.serve(handle(async (req) => {
     .select("id, user_id, brand, model, device_model_id").eq("id", issue.device_id).single();
   if (!device || (device.user_id !== user.id && issue.user_id !== user.id)) throw new HttpError(404, "Issue not found");
 
+  // account credit (new accounts: one AI answer in total). Throws 429 before anything is stored.
+  await claimCredit(admin, user.id, "ai");
+
   const message = body.message?.trim();
   if (message) {
     const { error } = await admin.from("ai_messages").insert({
@@ -162,17 +188,21 @@ Deno.serve(handle(async (req) => {
 
   if (issue.status === "open") await admin.from("issues").update({ status: "diagnosing" }).eq("id", issue.id);
 
-  // make sure documentation exists for this model (fire-and-forget)
+  // make sure documentation exists for this model (fire-and-forget), max one lookup per (machine, issue)
   if (device.device_model_id) {
     const { data: m } = await admin.from("device_models").select("docs_status").eq("id", device.device_model_id).single();
     if (m && (m.docs_status === "none" || m.docs_status === "failed")) {
-      const p = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/scrape-docs`, {
-        method: "POST",
-        headers: { Authorization: req.headers.get("Authorization")!, "Content-Type": "application/json" },
-        body: JSON.stringify({ device_id: device.id }),
-      }).catch((e) => console.error("scrape-docs trigger", e));
-      // deno-lint-ignore no-explicit-any
-      (globalThis as any).EdgeRuntime?.waitUntil?.(p);
+      const { count: used } = await admin.from("scrape_jobs").select("id", { count: "exact", head: true })
+        .eq("job_type", "docs").eq("device_id", device.id).eq("issue_id", issue.id);
+      if (!used) {
+        const p = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/scrape-docs`, {
+          method: "POST",
+          headers: { Authorization: req.headers.get("Authorization")!, "Content-Type": "application/json" },
+          body: JSON.stringify({ device_id: device.id, issue_id: issue.id }),
+        }).catch((e) => console.error("scrape-docs trigger", e));
+        // deno-lint-ignore no-explicit-any
+        (globalThis as any).EdgeRuntime?.waitUntil?.(p);
+      }
     }
   }
 
@@ -182,6 +212,9 @@ Deno.serve(handle(async (req) => {
         p_device_id: issue.device_id, p_issue_id: issue.id, p_history_limit: 10,
       });
       if (ctxErr) throw ctxErr;
+      const hasFan = Array.isArray(ctx?.components) &&
+        // deno-lint-ignore no-explicit-any
+        ctx.components.some((c: any) => c.kind === "fan" && c.control);
 
       // RAG over documentation
       let docs: { id: number; doc_id: string; content: string; rank: number }[] = [];
@@ -232,6 +265,7 @@ Deno.serve(handle(async (req) => {
 
       const r = await claudeJSON<Diagnosis>({ system: SYSTEM, user: userPrompt, schema: SCHEMA, maxTokens: 12000 });
       const d = r.data;
+      d.actions = hasFan ? (d.actions ?? []).filter((a, i, all) => all.findIndex((b) => b.type === a.type) === i) : [];
       d.sources = [...new Set(d.sources_used ?? [])]
         .filter((n) => docs[n - 1])
         .map((n) => {
@@ -294,6 +328,7 @@ Deno.serve(handle(async (req) => {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       await admin.from("ai_messages").update({ status: "error", error: msg }).eq("id", pending.id);
+      await refundCredit(admin, user.id, "ai");
       throw e;
     }
   })();

@@ -67,6 +67,28 @@ export async function requireUser(req: Request, admin: SupabaseClient): Promise<
   return data.user;
 }
 
+// ---------- AI / scraping credits (accounts created after the limit: 1 of each) ----------
+
+export type CreditKind = "docs" | "ai" | "parts";
+const CREDIT_MSG: Record<CreditKind, string> = {
+  docs: "New accounts can look up manuals once, and this account has used it. AI credits are limited for this demo.",
+  ai: "New accounts get one AI answer, and this account has used it. AI credits are limited for this demo.",
+  parts: "New accounts get one parts search, and this account has used it. AI credits are limited for this demo.",
+};
+
+/** Uses one credit, or throws 429 when this (limited) account has none left. Unlimited accounts always pass. */
+export async function claimCredit(admin: SupabaseClient, userId: string, kind: CreditKind): Promise<void> {
+  const { data, error } = await admin.rpc("claim_ai_credit", { p_user: userId, p_kind: kind });
+  if (error) throw error;
+  if (data !== true) throw new HttpError(429, CREDIT_MSG[kind]);
+}
+
+/** Gives a credit back when nothing was sent to an external API after all. */
+export async function refundCredit(admin: SupabaseClient, userId: string, kind: CreditKind): Promise<void> {
+  const { error } = await admin.rpc("refund_ai_credit", { p_user: userId, p_kind: kind });
+  if (error) console.error("refund credit", error);
+}
+
 export async function loadOwnedDevice(admin: SupabaseClient, userId: string, deviceId: string) {
   const { data, error } = await admin
     .from("devices")

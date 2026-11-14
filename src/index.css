@@ -93,6 +93,61 @@
   }
 }
 
+/* Silo drawing (SiloPanel): spinning fan, rising air, pending ring. Off for reduced motion. */
+@keyframes silo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes silo-rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-34px);
+    opacity: 0;
+  }
+}
+@keyframes silo-flow {
+  from {
+    transform: translateX(-6px);
+    opacity: 0.2;
+  }
+  to {
+    transform: translateX(6px);
+    opacity: 1;
+  }
+}
+@keyframes silo-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.silo-fan-spin {
+  animation: silo-spin 0.9s linear infinite;
+}
+.silo-air {
+  animation: silo-rise 2.2s ease-out infinite;
+}
+.silo-air-x {
+  animation: silo-flow 1.1s ease-in-out infinite alternate;
+}
+.silo-pending {
+  animation: silo-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .silo-fan-spin,
+  .silo-air,
+  .silo-air-x,
+  .silo-pending {
+    animation: none;
+  }
+}
+
 /* Subtle paper grain for the landing page */
 .grain {
   position: relative;

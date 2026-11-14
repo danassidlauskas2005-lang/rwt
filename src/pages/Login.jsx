@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Info } from 'lucide-react'
 import Wordmark from '../components/brand/Wordmark'
 import RootLines from '../components/brand/RootLines'
 import Button from '../components/ui/Button'
@@ -57,6 +58,16 @@ export default function Login() {
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
           <h1 className="text-2xl font-semibold tracking-tight">{signup ? 'Create your Rwt account' : 'Log in to Rwt'}</h1>
           <p className="mt-1 text-sm text-muted">See your machines, alerts and repair reports.</p>
+          {signup && (
+            <div role="note" className="mt-6 flex gap-3 rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning-ink">
+              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <p>
+                <span className="font-semibold">AI use is limited for new accounts.</span> Rwt runs on limited AI credits, so a
+                new account gets one manual lookup, one AI repair answer and one parts search. Everything else (machines, live
+                sensors, alerts, repair log) has no limit.
+              </p>
+            </div>
+          )}
           <form onSubmit={onSubmit} className="mt-8 space-y-5">
             {signup && (
               <label className="block text-sm font-medium">

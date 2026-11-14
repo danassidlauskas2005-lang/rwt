@@ -22,6 +22,7 @@ import ReadingChart from '../../components/app/ReadingChart'
 import WhyNote from '../../components/app/WhyNote'
 import AiAssistant from '../../components/app/AiAssistant'
 import SensorModules from '../../components/app/SensorModules'
+import SiloPanel from '../../components/app/SiloPanel'
 import RemoveMachineDialog from '../../components/app/RemoveMachineDialog'
 import { OUTCOMES } from '../../data/mock'
 import { alertMessage, fmtDate, fmtTime, sensorState, timeAgo } from '../../lib/format'
@@ -140,6 +141,12 @@ export default function MachineDetail() {
   const [reporting, setReporting] = useState(false)
   const now = useNow(30000)
   const { user } = useAuth()
+  // Fan fix guide (silo): opened from the silo drawing, "Fan not working?" or an AI suggestion
+  const [fanGuide, setFanGuide] = useState(false)
+  const openFanGuide = () => {
+    setFanGuide(true)
+    setTimeout(() => document.getElementById('fan-guide')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
 
   if (!machine && loading) return <p className="py-20 text-center text-sm text-muted">Loading…</p>
   if (!machine) {
@@ -244,7 +251,7 @@ export default function MachineDetail() {
               ))}
             </div>
           )}
-          <AiAssistant key={aiAlert.id} alert={aiAlert} machine={machine} />
+          <AiAssistant key={aiAlert.id} alert={aiAlert} machine={machine} onOpenFanGuide={openFanGuide} />
         </div>
       )}
 
@@ -298,6 +305,8 @@ export default function MachineDetail() {
       </Card>
         </>
       )}
+
+      <SiloPanel machine={machine} guideOpen={fanGuide} onOpenGuide={openFanGuide} onCloseGuide={() => setFanGuide(false)} />
 
       <SensorModules machine={machine} />
 

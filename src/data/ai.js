@@ -83,7 +83,9 @@ export function useIssueAI(issueId, deviceId) {
   }, [issueId, load])
 
   const thinking = sending || messages.some((m) => m.role === 'assistant' && m.status === 'pending')
-  const partsBusy = searching || parts.some((p) => p.status === 'searching')
+  // a search older than 4 min was cut off by the server's time limit: do not block the buttons forever
+  const partsBusy =
+    searching || parts.some((p) => p.status === 'searching' && Date.now() - new Date(p.updated_at).getTime() < 4 * 60 * 1000)
 
   const ask = async (message) => {
     setError('')
@@ -98,11 +100,16 @@ export function useIssueAI(issueId, deviceId) {
     }
   }
 
-  const findParts = async () => {
+  // Shop search (scrape-parts, runs ~20-60 s in the background; results arrive via realtime).
+  //   findParts()          -> every part of this alert that has no offers yet
+  //   findParts({ query }) -> a part the user typed
+  //   findParts({ partId }) -> search one part again
+  const findParts = async ({ query, partId } = {}) => {
     setError('')
     setSearching(true)
     try {
-      await invoke('scrape-parts', { issue_id: issueId })
+      const res = await invoke('scrape-parts', partId ? { part_id: partId } : { issue_id: issueId, query: query?.trim() || undefined })
+      if (res?.status === 'nothing_to_search') setError('Nothing new to search. Type a part name to look for it in shops.')
     } catch (e) {
       setError(e.message)
     } finally {
@@ -136,6 +143,24 @@ export function useIssueAI(issueId, deviceId) {
   }
 
   return { loaded, messages, recs, parts, offers, docs, thinking, partsBusy, error, ask, findParts, rescanDocs, setRecStatus, setPartStatus }
+}
+
+/**
+ * AI credits of the signed-in user (DB: my_ai_credits). Accounts created after the limit get one manual
+ * lookup, one AI answer and one parts search; older accounts are unlimited. Re-reads when `version` changes.
+ */
+export function useAiCredits(version) {
+  const [credits, setCredits] = useState(null)
+  useEffect(() => {
+    let live = true
+    supabase.rpc('my_ai_credits').then(({ data, error }) => {
+      if (live && !error) setCredits(data)
+    })
+    return () => {
+      live = false
+    }
+  }, [version])
+  return credits
 }
 
 // Fire-and-forget: look up manuals for a new machine's brand + model
