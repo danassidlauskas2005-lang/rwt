@@ -1,15 +1,30 @@
-/** The root mark: a stem that branches into roots. */
+/** The root mark: a seedling whose taproot branches into roots that end in sensor nodes. */
 export function RootMark({ className = 'size-7', tone = 'dark' }) {
   const bg = tone === 'dark' ? '#4A3728' : '#F7F3EC'
   const fg = tone === 'dark' ? '#F7F3EC' : '#4A3728'
+  const leaf = tone === 'dark' ? '#9AAB6A' : '#5E6B3F'
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect width="32" height="32" rx="8" fill={bg} />
-      <g fill="none" stroke={fg} strokeWidth="2.2" strokeLinecap="round">
-        <path d="M16 5v10" />
-        <path d="M16 15c0 4-5 5-7 10" />
-        <path d="M16 15c0 4 5 5 7 10" />
-        <path d="M16 15v12" />
+    <svg viewBox="0 0 200 200" className={className} aria-hidden>
+      <rect width="200" height="200" rx="44" fill={bg} />
+      <g transform="translate(0 -8)" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <g fill={leaf} stroke="none">
+          <path d="M100 58 C86 58 76 48 74 34 C88 34 98 44 100 58Z" />
+          <path d="M100 58 C114 58 124 48 126 34 C112 34 102 44 100 58Z" />
+        </g>
+        <g stroke={fg}>
+          <path d="M100 58 C100 90 96 120 100 180" strokeWidth="12" />
+          <path d="M99 84 C80 86 58 90 44 112" strokeWidth="8" />
+          <path d="M98 114 C82 118 70 130 62 152" strokeWidth="7" />
+          <path d="M101 76 C120 78 142 82 158 100" strokeWidth="8" />
+          <path d="M102 106 C120 110 134 122 140 144" strokeWidth="7" />
+        </g>
+        <g fill={fg} stroke="none">
+          <circle cx="44" cy="112" r="8" />
+          <circle cx="62" cy="152" r="7" />
+          <circle cx="158" cy="100" r="8" />
+          <circle cx="140" cy="144" r="7" />
+          <circle cx="100" cy="180" r="7" />
+        </g>
       </g>
     </svg>
   )
